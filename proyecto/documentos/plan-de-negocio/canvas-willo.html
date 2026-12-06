@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <title>Willo · Modelo Canvas</title>
 <style>
-  @font-face { font-family: 'Figtree'; font-weight: 300 900; src: url('../../../web/node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'Atkinson Hyperlegible Next'; font-weight: 200 800; src: url('../../marca/fuentes/atkinson-hyperlegible-next-latin.woff2') format('woff2'); }
   @font-face { font-family: 'Fraunces'; font-weight: 100 900; src: url('../../../web/node_modules/@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2') format('woff2'); }
   @page { size: A4 landscape; margin: 0; }
   :root { --fondo:#F5F7F0; --salvia:#D3DFC8; --salvia2:#E4EBDC; --salvia-media:#A3B18F; --verde:#3E5A34; --texto:#1E2A1B; --suave:#4A5745; --noche:#0E140D; --crema:#F4F5EF; --miel:#E9A23B; --coral:#E0735A; --cielo:#9CC3E0; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: var(--crema); }
-  body { font-family: 'Figtree', Arial, sans-serif; color: var(--texto); font-size: 7.6pt; line-height: 1.32; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: 'Atkinson Hyperlegible Next', Arial, sans-serif; color: var(--texto); font-size: 7.4pt; line-height: 1.32; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .hoja { width: 297mm; height: 210mm; padding: 7mm 8mm 5.5mm; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; gap: 2.4mm; overflow: hidden; }
   h1, h2, .cifra, .frase { font-family: 'Fraunces', Georgia, serif; font-weight: 600; letter-spacing: -0.01em; }
   b { font-weight: 700; }
@@ -36,13 +36,17 @@
   li::before { content: ''; position: absolute; left: 0; top: 1.35mm; width: 1.1mm; height: 1.1mm; border-radius: 50%; background: var(--salvia-media); }
 
   /* Problema */
-  .problema { background: var(--noche); color: var(--crema); border: none; flex-direction: row; align-items: stretch; gap: 4mm; padding: 2.8mm 4mm; }
-  .problema .titulo { color: var(--miel); flex-direction: column; align-items: flex-start; justify-content: center; width: 30mm; gap: 1mm; }
-  .problema .titulo h2 { font-size: 12pt; }
-  .problema .pregunta { color: var(--salvia-media); }
-  .dato { flex: 1; border-left: 0.3mm solid rgba(244,245,239,.22); padding-left: 3.5mm; display: flex; flex-direction: column; gap: 0.8mm; justify-content: center; }
-  .dato .cifra { font-size: 15pt; line-height: 1; color: var(--miel); }
-  .dato p { color: var(--crema); opacity: .92; }
+  .problema { background: #fff; color: var(--texto); flex-direction: row; align-items: stretch; gap: 3mm; padding: 2.6mm 3.5mm; }
+  .problema .titulo { color: var(--verde); flex-direction: column; align-items: flex-start; justify-content: center; width: 70mm; gap: 1.2mm; }
+  .problema .cab { display: flex; align-items: center; gap: 1.6mm; }
+  .problema .cab h2 { font-size: 10pt; }
+  .problema .tesis { font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 13pt; line-height: 1.08; letter-spacing: -0.01em; color: var(--texto); }
+  .dato { flex: 1; border-left: 0.3mm solid var(--salvia); padding-left: 3.5mm; display: flex; flex-direction: column; gap: 0.8mm; justify-content: center; }
+  .dato .cifra { font-size: 13pt; line-height: 1; color: var(--verde); }
+  .dato p { color: var(--suave); }
+  .dato.alerta { flex: 1.35; background: #FBE9E4; border-left: 1.2mm solid var(--coral); border-radius: 2mm; padding: 2mm 3mm; }
+  .dato.alerta .cifra { color: #A8432D; font-size: 15pt; }
+  .dato.alerta p { color: var(--texto); }
 
   /* Rejilla principal */
   .rejilla { display: grid; grid-template-columns: 1fr 1fr 1.35fr 1fr 1.08fr; grid-template-rows: 1fr 1fr; gap: 2.4mm; min-height: 0; }
@@ -53,6 +57,10 @@
   .relacion { grid-column: 4; grid-row: 1; }
   .canales { grid-column: 4; grid-row: 2; }
   .segmentos { grid-column: 5; grid-row: 1 / 3; background: var(--salvia2); border: none; }
+  /* Bloques oscuros en diagonal (07 y 03), alternando con el verde de la propuesta */
+  .actividades, .canales { background: var(--texto); border: none; color: var(--crema); }  /* tinta #1E2A1B, el negro verdoso de la marca */
+  .actividades .titulo, .canales .titulo { color: var(--crema); }
+  .actividades .pregunta, .canales .pregunta { color: var(--salvia-media); }
 
   .propuesta .titulo { color: var(--salvia); }
   .propuesta .pregunta { color: var(--salvia); }
@@ -83,11 +91,12 @@
   .precio { background: var(--crema); border-radius: 2.2mm; padding: 1.5mm 2mm; }
   .precio .cifra { font-size: 13pt; line-height: 1; }
   .precio p { font-size: 6.6pt; line-height: 1.2; margin-top: 0.5mm; }
-  .ejemplo { background: var(--noche); color: var(--crema); border-radius: 2.2mm; padding: 1.6mm 2.4mm; display: flex; align-items: center; gap: 3mm; }
-  .ejemplo .cifra { font-size: 15pt; color: var(--miel); white-space: nowrap; line-height: 1; }
+  .ejemplo { background: var(--crema); color: var(--texto); border-radius: 2.2mm; padding: 1.6mm 2.4mm; display: flex; align-items: center; gap: 3mm; }
+  .ejemplo .cifra { font-size: 15pt; color: var(--verde); white-space: nowrap; line-height: 1; }
 
   .pie { display: flex; justify-content: space-between; font-size: 6.2pt; color: var(--suave); }
   .pie b { color: var(--verde); }
+  .pie span:last-child { white-space: nowrap; margin-left: 4mm; }
 </style>
 </head>
 <body>
@@ -122,14 +131,12 @@
   <!-- 0. Problema -->
   <section class="bloque problema">
     <div class="titulo">
-      <svg class="ico"><use href="#i-problema"/></svg>
-      <h2>Problema a resolver</h2>
-      <p class="pregunta">¿Qué dolor solucionamos?</p>
+      <div class="cab"><svg class="ico"><use href="#i-problema"/></svg><h2>Problema a resolver</h2></div>
+      <p class="tesis">Mucha gente no sabe usar la app de su banco y ya no tiene a quién preguntar.</p>
     </div>
-    <div class="dato"><p class="cifra">Banca solo digital</p><p>Las apps están pensadas para expertos. Quien no las domina depende de un familiar o de una oficina.</p></div>
-    <div class="dato"><p class="cifra">Brecha digital</p><p>Solo 1 de cada 3 personas con discapacidad intelectual usa internet con frecuencia, frente al 84&nbsp;% de la población (INE, 2022).</p></div>
-    <div class="dato"><p class="cifra">Fraude</p><p>Las estafas que suplantan al banco se dirigen sobre todo a personas mayores (Policía Nacional).</p></div>
-    <div class="dato"><p class="cifra">Obligación legal</p><p>La Ley 11/2023 incluye la banca desde junio de 2025, y el sector se comprometió en 2022 con los mayores.</p></div>
+    <div class="dato"><p class="cifra">4 de cada 10</p><p>personas de 65 a 74 años que usan internet no usan la banca digital (INE, 2025). Para entender un cargo o pagar un recibo, llaman a un familiar.</p></div>
+    <div class="dato alerta"><p class="cifra">Estafas</p><p>Quien se hace pasar por el banco engaña sobre todo a mayores (Policía Nacional). Con el acuerdo europeo de 2025, el banco tendrá que devolver ese dinero.</p></div>
+    <div class="dato"><p class="cifra">Lo exige la ley</p><p>Desde el 28 de junio de 2025 (Ley 11/2023), la app del banco tiene que ser accesible y fácil de entender: lenguaje de nivel B2 como máximo.</p></div>
   </section>
 
   <div class="rejilla">
@@ -184,7 +191,7 @@
       <div class="para"><b>Usuario · Autonomía</b>Pregunta hablando, entiende movimientos, recibos y cartas y se deja guiar por la app. Ante un pago sospechoso, recibe un aviso y decide.</div>
       <div class="para"><b>Familia · Tranquilidad</b>Avisos solo si el usuario lo pide e informe anual para el juzgado.</div>
       <div class="para"><b>Banco · Cumplimiento y eficiencia</b>Accesibilidad con su marca en semanas y menos consultas en oficina y teléfono. Sin asesoramiento: los cálculos son deterministas.</div>
-      <p class="sello">Diseñado con quien más lo necesita, útil para todos.</p>
+      <p class="sello">Te lo explico. Tú decides.</p>
     </section>
 
     <!-- Relación con el cliente -->
@@ -254,15 +261,15 @@
         <div class="precio"><p class="cifra">2,20&nbsp;€</p><p>Por usuario activo al mes (15 min incluidos)</p></div>
       </div>
       <div class="ejemplo">
-        <p class="cifra">≈&nbsp;262.000&nbsp;€</p>
-        <p>al año con un banco mediano de 9.000 usuarios activos. Tramos por volumen: 1,95&nbsp;€ y 1,70&nbsp;€.</p>
+        <p class="cifra">≈&nbsp;2&nbsp;M€</p>
+        <p>al año con un banco grande: 80.000 usuarios activos, el 2&nbsp;% de sus 4 millones de clientes mayores. Mercado en España: ≈&nbsp;12&nbsp;M€ al año.</p>
       </div>
     </section>
   </div>
 
   <footer class="pie">
-    <span>Fuentes: CSIC, «Un perfil de las personas mayores en España 2026»; Eurostat (2025); INE (2022); IMSERSO (2024); Ley 11/2023; protocolo de inclusión financiera AEB, CECA y Unacc (2022). Precios sin IVA, justificados en el estudio de precios de Willo.</span>
-    <span><b>willo.willo-admin.workers.dev</b></span>
+    <span>Fuentes: CSIC, «Un perfil de las personas mayores en España 2026»; Eurostat (2025); INE, Encuesta TIC-H 2025 (Funcas, 2026); IMSERSO (2024); Ley 11/2023 y Directiva (UE) 2019/882; protocolo de inclusión financiera AEB, CECA y Unacc (2022). Precios sin IVA, justificados en el estudio de precios de Willo.</span>
+    <span><b>willo.es</b></span>
   </footer>
 </main>
 </body>
