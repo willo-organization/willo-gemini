@@ -937,41 +937,46 @@ export function Camino() {
 /* ───────────────────────── Equipo ───────────────────────── */
 export function Equipo() {
   const equipo = [
-    { n: "Inés", r: "Ingeniera de datos", f: "ines" },
-    { n: "Jiawen", r: "Analista de datos", f: "jiawen" },
-    { n: "He", r: "Informática y ADE", f: "he" },
-    { n: "Nolan", r: "Empresa y tecnología", f: "nolan" },
-    { n: "Xingyi", r: "Telecomunicación", f: "xingyi" },
-    { n: "Anqi", r: "Economía", f: "anqi" },
+    { n: "Inés", url: "https://www.linkedin.com/in/ines-munoz7" },
+    { n: "Jiawen", url: "https://www.linkedin.com/in/jiawen-ji-uc3m/" },
+    { n: "He", url: "https://www.linkedin.com/in/he-ye-780652418/" },
+    { n: "Shengyu Nolan", url: "https://www.linkedin.com/in/shengyu-nolan-chen/" },
+    { n: "Xingyi", url: "https://www.linkedin.com/in/xingyi-wu-a898b1367/" },
   ];
   return (
     <section id="equipo" aria-labelledby="equipo-t" className="bg-salvia py-28 lg:py-32">
-      <Wrap className="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-3 xl:grid-cols-6">
-        {equipo.map((p, i) => (
-          <motion.figure
-            key={p.n}
-            initial={{ opacity: 0, y: 40 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.3 }}
-            transition={{ duration: 0.9, ease: EASE, delay: i * 0.07 }}
-            className={`group ${i % 2 ? "xl:mt-16" : ""}`}
-          >
-            <div className="aspect-[4/5] overflow-hidden rounded-[1.6rem] bg-salvia-media">
-              <img src={`/equipo/${p.f}.jpg`} alt={`Foto de ${p.n}`} width={512} height={512} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105" />
-            </div>
-            <figcaption className="mt-4">
-              <span className="block text-2xl font-bold">{p.n}</span>
-              <span className="block text-lg">{p.r}</span>
-            </figcaption>
-          </motion.figure>
-        ))}
+      <Wrap>
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {equipo.map((p, i) => (
+            <motion.li
+              key={p.n}
+              initial={{ opacity: 0, y: 40 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.3 }}
+              transition={{ duration: 0.9, ease: EASE, delay: i * 0.07 }}
+            >
+              <a
+                href={p.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex h-full flex-col justify-between gap-10 rounded-[1.6rem] bg-fondo p-7 transition-colors hover:bg-crema focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-verde"
+              >
+                <span className="titular text-3xl font-semibold leading-tight">{p.n}</span>
+                <span className="text-lg font-bold text-verde">
+                  LinkedIn <span aria-hidden="true">↗</span>
+                  <span className="sr-only"> de {p.n} (se abre en otra pestaña)</span>
+                </span>
+              </a>
+            </motion.li>
+          ))}
+        </ul>
       </Wrap>
       <Wrap className="mt-16 grid gap-10 lg:grid-cols-2 lg:items-end">
         <h2 id="equipo-t" className={T_XL}>
-          <Words text="Somos seis." />
+          <Words text="Somos cinco." />
         </h2>
         <Reveal>
-          <p className={LEAD}>Datos, tecnología, telecomunicación y economía: nos complementamos.</p>
+          <p className={LEAD}>Datos, tecnología, telecomunicación y empresa: nos complementamos.</p>
         </Reveal>
       </Wrap>
     </section>
