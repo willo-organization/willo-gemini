@@ -12,4 +12,4 @@ La voz del banco para quien la app se le hace difícil: un asistente de voz de m
 `backend/` y `web/` están en la raíz porque Render y Cloudflare publican desde ahí. `wrangler.jsonc` en la raíz es solo para las versiones de prueba de Cloudflare.
 
 - Demo: https://willo-sfh4.onrender.com/demo/banco
-- Web: https://willo.willo-admin.workers.dev/
+- Web: https://willo.es/
