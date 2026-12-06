@@ -14,10 +14,9 @@ El dinero del equipo. Lo guarda Shengyu Nolan en su cuenta del banco hasta que h
 
 | Fecha | Concepto | Ingreso | Gasto | Saldo | Justificante |
 |---|---|---:|---:|---:|---|
-| — | Premio del hackathon | 300,00 € | | 300,00 € | |
+| 04/12/2026 | Premio del hackathon | 300,00 € | | 300,00 € | |
 | 06/12/2026 | Dominio willo.es, 1 año (DonDominio) | | 8,41 € | 291,59 € | Factura en DonDominio → willo.es → Ver facturas |
 
-Pendiente: apuntar la fecha en que se cobró el premio del hackathon.
 
 ## Gastos que vienen
 

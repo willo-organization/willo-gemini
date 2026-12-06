@@ -357,7 +357,7 @@ pagina(f'''
     <ul class="lista">
       <li>Escala de 1,25 entre tamaños. Como mucho dos pesos por pieza.</li>
       <li>Cifras tabulares en los importes: 1.250,00 €.</li>
-      <li>«Willo» con mayúscula en texto; «willo» en minúscula solo en el logo.</li>
+      <li><b>El nombre siempre es «Willo», con W mayúscula</b>, en cualquier texto: titulares, frases, correos y redes. «willo» en minúscula solo existe en el logo dibujado.</li>
     </ul>
     <div class="combinacion"><p class="et">Combinación para la marca</p><p class="comb-t">Entiende tu dinero.</p><p class="comb-p">Willo explica la app de tu banco con palabras sencillas y te avisa si algo parece una estafa. La decisión siempre es tuya.</p></div>
   </div>
@@ -483,7 +483,7 @@ pagina(f'''
   <div class="app">
     <div class="tarjetas-v">
       <div class="tv anverso">{logo("willo-simbolo-blanco.svg")}</div>
-      <div class="tv reverso"><div class="tv-wm">{logo("willo-wordmark-verde.svg")}</div><p><b>Nombre Apellido</b><br>Cargo</p><p class="tv-dato">correo · teléfono<br>willo.willo-admin.workers.dev</p></div>
+      <div class="tv reverso"><div class="tv-wm">{logo("willo-wordmark-verde.svg")}</div><p><b>Nombre Apellido</b><br>Cargo</p><p class="tv-dato">correo · teléfono<br>willo.es</p></div>
     </div>
     <p class="et">Tarjeta de visita · 85 × 55 mm</p>
   </div>
