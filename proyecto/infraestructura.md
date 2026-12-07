@@ -36,8 +36,8 @@ Si la renovación sigue en manual, renovar antes del 06/12/2027: un .es caducado
 
 ## Pendiente
 
-- [ ] Que Red.es publique los DNS de Cloudflare y Cloudflare marque willo.es como activo.
-- [ ] Conectar `willo.es` y `www.willo.es` a la web (Workers → willo → Domains & Routes → Custom domain).
+- [x] Red.es publicó los DNS de Cloudflare: willo.es activo en Cloudflare (07/12/2026).
+- [x] Conectar `willo.es` y `www.willo.es` a la web: están en `routes` de `web/wrangler.jsonc`, se aplican al publicar.
 - [ ] Pasar la renovación del dominio a automática.
 - [ ] Activar el bloqueo de modificaciones en DonDominio.
 - [ ] Correo con el dominio (Zoho Mail gratis o Google Workspace, unos 7 € por persona al mes).

@@ -9,5 +9,10 @@
     "directory": "./web/dist",
     "not_found_handling": "single-page-application"
   },
-  "previews": {}
+  "previews": {},
+  // Dominio propio: Cloudflare crea los registros DNS y el certificado al publicar.
+  "routes": [
+    { "pattern": "willo.es", "custom_domain": true },
+    { "pattern": "www.willo.es", "custom_domain": true }
+  ]
 }
