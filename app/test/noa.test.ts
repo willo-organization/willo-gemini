@@ -253,8 +253,8 @@ describe("turno en directo (stream)", () => {
       transcribir: [respuestaModelo({ text: "¿Puedo comprar la entrada?" })],
       razonar: [respuestaModelo({ text: "Vale, lo miro." }, llamada("evaluar_compra", { importe: 45, concepto: "la entrada" })),
                 respuestaModelo({ text: "Te quedan 165 €. Tú decides." })],
-      // Un trozo de 51 bytes: la muestra partida se junta con el siguiente.
-      voz: [sseAudio(pcm(100, 1), pcm(51, 2), pcm(13, 2)), sseAudio(pcm(64, 3)), sseAudio(pcm(32, 4))],
+      // Una petición de voz por respuesta. Un trozo de 51 bytes: la muestra partida se junta con el siguiente.
+      voz: [sseAudio(pcm(100, 1), pcm(51, 2), pcm(13, 2)), sseAudio(pcm(64, 3), pcm(32, 4))],
     });
     const d = demo(g.gemini);
     const id = await abrir(d);
@@ -266,13 +266,13 @@ describe("turno en directo (stream)", () => {
     expect(tipos.at(-1)).toBe("fin");
     expect(ev.find((e) => e.tipo === "herramienta")).toMatchObject({ nombre: "evaluar_compra", resultado: { quedan_despues: 165 } });
     expect(ev.filter((e) => e.tipo === "texto").map((e) => e.texto)).toEqual(["Vale, lo miro.", "Te quedan 165 €. Tú decides."]);
-    // La voz sale por frases y en orden: 0, 1, 2. Los trozos de PCM nunca parten una muestra (siempre pares).
+    // La voz sale por respuestas y en orden: 0, 1. Los trozos de PCM nunca parten una muestra (siempre pares).
     const audios = ev.filter((e) => e.tipo === "audio");
     expect(audios.map((e) => e.frase)).toEqual([...audios.map((e) => e.frase)].sort());
-    expect(new Set(audios.map((e) => e.frase))).toEqual(new Set([0, 1, 2]));
+    expect(new Set(audios.map((e) => e.frase))).toEqual(new Set([0, 1]));
     for (const a of audios) expect(atob(a.base64).length % 2).toBe(0);
     expect(audios[0]).toMatchObject({ formato: "pcm16", frecuencia: 24000 });
-    expect(g.pedidos.filter((p) => p.url.includes("streamGenerateContent?alt=sse"))).toHaveLength(3);
+    expect(g.pedidos.filter((p) => p.url.includes("streamGenerateContent?alt=sse"))).toHaveLength(2);
     const bytesVoz = audios.reduce((n, a) => n + atob(a.base64).length, 0);
     expect(bytesVoz).toBe(100 + 64 + 64 + 32);
     expect(d.guardados()).toBeGreaterThan(0); // guarda el estado al terminar
@@ -285,6 +285,15 @@ describe("turno en directo (stream)", () => {
     const id = await abrir(d);
     const ev = await eventos((await d.post(`${SESIONES}/${id}/turnos`, { texto: "Hola", stream: true, voz: {} })).r);
     expect(ev.map((e) => e.tipo)).toEqual(["texto", "sin_voz", "fin"]);
+  });
+
+  it("con la cuota de voz agotada (429) va sin voz al momento: ni reintenta ni pide la frase entera", async () => {
+    const g = geminiPorTipo({ razonar: [respuestaModelo({ text: "Hola, Javi." })], voz: [new Response("", { status: 429 })] });
+    const d = demo(g.gemini);
+    const id = await abrir(d);
+    const ev = await eventos((await d.post(`${SESIONES}/${id}/turnos`, { texto: "Hola", stream: true, voz: {} })).r);
+    expect(ev.map((e) => e.tipo)).toEqual(["texto", "sin_voz", "fin"]);
+    expect(g.pedidos.filter((p) => p.tipo === "voz")).toHaveLength(1);
   });
 
   it("un error a medias llega como evento", async () => {

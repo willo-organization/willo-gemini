@@ -1,16 +1,16 @@
 /**
  * El locutor pone voz a lo que dice Noa mientras el turno sigue en marcha.
  *
- * - Parte cada respuesta en dos trozos: la primera frase y el resto. La primera frase empieza a
- *   sonar enseguida; el resto se genera a la vez y suena justo después, con la entonación de un párrafo.
- * - Cada trozo se pide a Gemini en streaming y se va mandando a la app según llega (PCM de 16 bits).
- * - Los trozos salen siempre en orden, aunque uno termine antes que otro.
+ * - Cada respuesta del modelo se pide a Gemini TTS en streaming, de una vez, y se va mandando a la app
+ *   según llega (PCM de 16 bits): empieza a sonar enseguida y conserva la entonación de un párrafo.
+ *   Una sola petición por respuesta: la cuota de voz de Gemini va por peticiones por minuto.
+ * - Las respuestas salen siempre en orden, aunque una termine antes que otra.
  * - Lo que ya se ha dicho antes con la misma voz (saludos, frases fijas) sale de la caché, sin gastar modelo.
- * - Si el streaming falla, se pide el trozo entero de una vez. Si eso también falla, ese trozo va sin voz
- *   (la app lo lee con la voz del dispositivo).
+ * - Si el streaming falla, se pide la frase entera de una vez. Si eso también falla, o si Gemini dice que la
+ *   cuota está agotada (429), va sin voz al momento (la app la lee con la voz del dispositivo).
  */
 
-import { aBase64, type Gemini, pcmAWav } from "./gemini";
+import { aBase64, ErrorGemini, type Gemini, pcmAWav } from "./gemini";
 
 export interface CacheVoz {
   leer(clave: string): Promise<Uint8Array | undefined>;
@@ -22,8 +22,8 @@ export type EventoAudio =
   | { tipo: "audio"; frase: number; formato: "wav"; base64: string }
   | { tipo: "sin_voz"; frase: number; texto: string };
 
-/** Lo que se cachea: frases cortas. Las largas casi nunca se repiten. */
-const MAX_CACHE = 220;
+/** Lo que se cachea: respuestas cortas. Las largas casi nunca se repiten. */
+const MAX_CACHE = 300;
 /** Se juntan los trozos hasta ~0,25 s de audio antes de mandarlos: menos eventos, el mismo retraso. */
 const BYTES_POR_ENVIO = 12_000;
 
@@ -33,14 +33,8 @@ export async function claveVoz(modelo: string, voz: string, estilo: string, text
   return [...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** "Vale. Te quedan 210 €. Tú decides." -> ["Vale.", "Te quedan 210 €. Tú decides."] */
-export function trocear(texto: string): string[] {
-  const t = texto.replace(/\s+/g, " ").trim();
-  if (!t) return [];
-  const m = /^(.{2,160}?[.!?…])\s+(?=[¿¡"«A-ZÁÉÍÓÚÑ0-9])/.exec(t);
-  if (!m || m[1].length >= t.length - 1) return [t];
-  return [m[1], t.slice(m[0].length)];
-}
+/** El texto tal como se manda a la voz: una línea, sin espacios de más. */
+export const limpiarParaVoz = (texto: string) => texto.replace(/\s+/g, " ").trim();
 
 interface Pieza {
   texto: string;
@@ -64,12 +58,12 @@ export class Locutor {
 
   /** Empieza a generar la voz de este texto. Suena después de lo anterior. */
   decir(texto: string): void {
-    for (const t of trocear(texto)) {
-      const pieza: Pieza = { texto: t, trozos: [], hecho: false };
-      const n = this.frase++;
-      this.producir(pieza, n); // empieza ya, en paralelo con las demás
-      this.cola = this.cola.then(() => this.vaciar(pieza));
-    }
+    const t = limpiarParaVoz(texto);
+    if (!t) return;
+    const pieza: Pieza = { texto: t, trozos: [], hecho: false };
+    const n = this.frase++;
+    this.producir(pieza, n); // empieza ya, en paralelo con lo anterior
+    this.cola = this.cola.then(() => this.vaciar(pieza));
   }
 
   /** Espera a que se haya mandado toda la voz. */
@@ -124,6 +118,7 @@ export class Locutor {
       } catch (e) {
         if (this.cancelar?.aborted) return terminar();
         if (todo.length) { soltar(); return terminar(); } // ha sonado una parte: mejor no repetirla
+        if (e instanceof ErrorGemini && e.status === 429) throw e; // cuota agotada: sin voz ya, sin esperar más
         // Sin streaming: la frase entera de una vez.
         const { audio } = await this.gemini.hablar(p.texto, this.voz, this.estilo);
         this.meter(p, { tipo: "audio", frase, formato: "wav", base64: aBase64(audio) });
@@ -134,7 +129,7 @@ export class Locutor {
       terminar();
     } catch (e) {
       if (!this.cancelar?.aborted) {
-        console.error("Sin voz para una frase:", (e as Error).message);
+        console.error("Sin voz para una respuesta:", (e as Error).message);
         this.meter(p, { tipo: "sin_voz", frase, texto: p.texto });
       }
       terminar();

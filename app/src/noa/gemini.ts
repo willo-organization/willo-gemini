@@ -112,8 +112,11 @@ export function esquemaGemini(s: unknown): unknown {
 
 // ---------- Llamada a la API ----------
 
-/** Errores que merece la pena reintentar una vez: Gemini saturado o un fallo de red. */
-const REINTENTABLE = new Set([0, 408, 429, 500, 502, 503, 504]);
+/**
+ * Errores que merece la pena reintentar una vez: un fallo de red o de Gemini.
+ * Un 429 (cuota por minuto agotada) no: no se arregla en medio segundo, y reintentar solo hace esperar más.
+ */
+const REINTENTABLE = new Set([0, 408, 500, 502, 503, 504]);
 
 /**
  * Qué forma de la petición acepta cada modelo (la nueva o la clásica). Se aprende la primera vez
