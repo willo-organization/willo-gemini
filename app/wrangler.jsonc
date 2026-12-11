@@ -30,6 +30,8 @@
     // Modelos de Gemini. Para cambiar de modelo basta con cambiar esto (o ponerlo en el panel de Cloudflare).
     "GEMINI_MODELO": "gemini-3.1-flash-lite",
     "GEMINI_MODELO_VOZ": "gemini-3.8-flash-lite-tts",
+    // Si la voz barata se queda sin cuota, la otra voz de Gemini (su propia cuota; 9 $ en vez de 6 $ por millón de tokens de audio).
+    "GEMINI_MODELO_VOZ_RESERVA": "gemini-3.8-flash-tts",
     // Fecha fija de la demo: los datos son siempre los del guion.
     "WILLO_HOY": "2026-11-08"
   }

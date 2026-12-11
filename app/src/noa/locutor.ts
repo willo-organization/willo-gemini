@@ -1,16 +1,18 @@
 /**
- * El locutor pone voz a lo que dice Noa mientras el turno sigue en marcha.
+ * El locutor pone voz a lo que dice Noa mientras el turno sigue en marcha, con el motor de voz que toque
+ * (Gemini o ElevenLabs, ver voz.ts).
  *
- * - Cada respuesta del modelo se pide a Gemini TTS en streaming, de una vez, y se va mandando a la app
- *   según llega (PCM de 16 bits): empieza a sonar enseguida y conserva la entonación de un párrafo.
- *   Una sola petición por respuesta: la cuota de voz de Gemini va por peticiones por minuto.
+ * - Cada respuesta del modelo se pide en streaming, de una vez, y se va mandando a la app según llega
+ *   (PCM de 16 bits): empieza a sonar enseguida y conserva la entonación de un párrafo.
+ *   Una sola petición por respuesta: las cuotas de voz van por peticiones por minuto y por día.
  * - Las respuestas salen siempre en orden, aunque una termine antes que otra.
- * - Lo que ya se ha dicho antes con la misma voz (saludos, frases fijas) sale de la caché, sin gastar modelo.
- * - Si el streaming falla, se pide la frase entera de una vez. Si eso también falla, o si Gemini dice que la
- *   cuota está agotada (429), va sin voz al momento (la app la lee con la voz del dispositivo).
+ * - Lo que ya se ha dicho antes con la misma voz (saludos, frases fijas) sale de la caché, sin gastar nada.
+ * - Si un motor se queda sin cuota, se usa el siguiente (voz.ts). Si el streaming falla, se pide la frase entera
+ *   de una vez. Si ningún motor tiene cuota, va sin voz al momento (la app la lee con la voz del dispositivo).
  */
 
-import { aBase64, ErrorGemini, type Gemini, pcmAWav } from "./gemini";
+import { aBase64, ErrorGemini, pcmAWav } from "./gemini";
+import type { MotorVoz, PreferenciasVoz, Voces } from "./voz";
 
 export interface CacheVoz {
   leer(clave: string): Promise<Uint8Array | undefined>;
@@ -27,8 +29,9 @@ const MAX_CACHE = 300;
 /** Se juntan los trozos hasta ~0,25 s de audio antes de mandarlos: menos eventos, el mismo retraso. */
 const BYTES_POR_ENVIO = 12_000;
 
-export async function claveVoz(modelo: string, voz: string, estilo: string, texto: string): Promise<string> {
-  const datos = new TextEncoder().encode(`${modelo}\u0000${voz}\u0000${estilo}\u0000${texto}`);
+/** Clave de la caché: el motor con su modelo y su voz (MotorVoz.id) y el texto. */
+export async function claveVoz(idMotor: string, texto: string): Promise<string> {
+  const datos = new TextEncoder().encode(`${idMotor}\u0000${texto}`);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", datos));
   return [...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -48,9 +51,8 @@ export class Locutor {
   private cola: Promise<void> = Promise.resolve();
 
   constructor(
-    private gemini: Gemini,
-    private voz: string,
-    private estilo: string,
+    private voces: Voces,
+    private pref: PreferenciasVoz,
     private cache: CacheVoz | undefined,
     private enviar: (e: EventoAudio) => void,
     private cancelar?: AbortSignal,
@@ -85,11 +87,24 @@ export class Locutor {
     }
   }
 
+  /** ¿Ya se ha dicho esta frase con la voz de alguno de los motores que se pueden usar ahora? */
+  private async deLaCache(texto: string): Promise<Uint8Array | undefined> {
+    if (!this.cache || texto.length > MAX_CACHE) return undefined;
+    for (const m of this.voces.candidatos()) {
+      const wav = await this.cache.leer(await claveVoz(m.id(this.pref), texto)).catch(() => undefined);
+      if (wav) return wav;
+    }
+    return undefined;
+  }
+
+  private async guardar(m: MotorVoz, texto: string, wav: Uint8Array) {
+    if (this.cache && texto.length <= MAX_CACHE) await this.cache.guardar(await claveVoz(m.id(this.pref), texto), wav).catch(() => {});
+  }
+
   private async producir(p: Pieza, frase: number): Promise<void> {
     const terminar = () => { p.hecho = true; p.avisar?.(); };
     try {
-      const clave = this.cache && p.texto.length <= MAX_CACHE ? await claveVoz(this.gemini.modeloVoz, this.voz, this.estilo, p.texto) : undefined;
-      const guardada = clave ? await this.cache!.leer(clave).catch(() => undefined) : undefined;
+      const guardada = await this.deLaCache(p.texto);
       if (guardada) {
         this.meter(p, { tipo: "audio", frase, formato: "wav", base64: aBase64(guardada) });
         return terminar();
@@ -98,6 +113,7 @@ export class Locutor {
       let monton: Uint8Array[] = [];
       let bytes = 0;
       let frecuencia = 24000;
+      let motor: MotorVoz | undefined;
       const soltar = () => {
         if (!bytes) return;
         const junto = unir(monton, bytes);
@@ -106,7 +122,7 @@ export class Locutor {
         bytes = 0;
       };
       try {
-        for await (const trozo of this.gemini.hablarEnDirecto(p.texto, this.voz, this.estilo, this.cancelar)) {
+        for await (const trozo of this.voces.hablarEnDirecto(p.texto, this.pref, this.cancelar, (m) => (motor = m))) {
           frecuencia = trozo.frecuencia;
           todo.push(trozo.pcm);
           monton.push(trozo.pcm);
@@ -115,17 +131,18 @@ export class Locutor {
           if (todo.length === 1 || bytes >= BYTES_POR_ENVIO) soltar();
         }
         soltar();
+        if (!todo.length) throw new ErrorGemini(502, "No ha llegado audio");
       } catch (e) {
         if (this.cancelar?.aborted) return terminar();
         if (todo.length) { soltar(); return terminar(); } // ha sonado una parte: mejor no repetirla
-        if (e instanceof ErrorGemini && e.status === 429) throw e; // cuota agotada: sin voz ya, sin esperar más
+        if (e instanceof ErrorGemini && e.status === 429) throw e; // ningún motor de voz tiene cuota: sin voz ya
         // Sin streaming: la frase entera de una vez.
-        const { audio } = await this.gemini.hablar(p.texto, this.voz, this.estilo);
-        this.meter(p, { tipo: "audio", frase, formato: "wav", base64: aBase64(audio) });
-        if (clave) await this.cache!.guardar(clave, audio).catch(() => {});
+        const r = await this.voces.hablar(p.texto, this.pref);
+        this.meter(p, { tipo: "audio", frase, formato: "wav", base64: aBase64(r.audio) });
+        await this.guardar(r.motor, p.texto, r.audio);
         return terminar();
       }
-      if (clave && todo.length) await this.cache!.guardar(clave, pcmAWav(unir(todo), frecuencia)).catch(() => {});
+      if (motor && todo.length) await this.guardar(motor, p.texto, pcmAWav(unir(todo), frecuencia));
       terminar();
     } catch (e) {
       if (!this.cancelar?.aborted) {

@@ -5,8 +5,10 @@ import { BANCOS } from "../src/bancos/config";
 import { Estado } from "../src/nucleo/estado";
 import { fijarHoy } from "../src/nucleo/fecha";
 import type { Sesion } from "../src/noa/agente";
+import { ElevenLabs } from "../src/noa/elevenlabs";
 import { Gemini, olvidarFormas } from "../src/noa/gemini";
 import type { CacheVoz } from "../src/noa/locutor";
+import { olvidarAgotados } from "../src/noa/voz";
 
 export const HOY = "2026-11-08";
 
@@ -56,9 +58,11 @@ export function sseAudio(...trozos: Uint8Array[]): Response {
 
 export const respuestaModelo = (...partes: Record<string, unknown>[]) => ({ candidates: [{ content: { role: "model", parts: partes } }] });
 
-export function demo(gemini: Gemini = new Gemini({}), opciones: { gastarIA?: () => Promise<boolean>; cache?: boolean } = {}) {
+export function demo(gemini: Gemini = new Gemini({}), opciones: { gastarIA?: () => Promise<boolean>; cache?: boolean;
+                                                                  eleven?: ElevenLabs; ordenVoz?: ("gemini" | "elevenlabs")[] } = {}) {
   fijarHoy(HOY);
   olvidarFormas();
+  olvidarAgotados();
   const estado = new Estado(BANCOS.demo.semilla);
   const guardadas = new Map<string, Sesion>();
   const sesiones: AlmacenSesiones = {
@@ -72,7 +76,7 @@ export function demo(gemini: Gemini = new Gemini({}), opciones: { gastarIA?: () 
     guardar: async (k, v) => { voces.set(k, v); },
   } : undefined;
   let guardados = 0;
-  const app = crearApi({ estado, banco: BANCOS.demo, gemini, sesiones, cacheVoz, gastarIA: opciones.gastarIA,
+  const app = crearApi({ estado, banco: BANCOS.demo, gemini, sesiones, cacheVoz, gastarIA: opciones.gastarIA, eleven: opciones.eleven, ordenVoz: opciones.ordenVoz,
                          guardarEstado: async () => { guardados++; } });
   const url = (ruta: string) => `http://x/v1/bancos/demo${ruta.replace(/^\/api/, "")}`;
   const llamar = async (metodo: string, ruta: string, cuerpo?: unknown) => {
@@ -102,3 +106,20 @@ export function formConFoto(bytes: Uint8Array = PNG, tipo = "image/png", nombre 
   f.append("foto", new File([bytes], nombre, { type: tipo }));
   return f;
 }
+
+/** ElevenLabs falso: contesta en orden y guarda lo que se le pide (ruta, cabeceras y cuerpo). */
+export function elevenFalso(respuestas: unknown[] = [], extra: { agente?: string } = {}) {
+  const pedidos: { url: string; metodo: string; cabeceras: Headers; cuerpo: any }[] = [];
+  const cola = [...respuestas];
+  const f = (async (url: string, init: RequestInit) => {
+    const cuerpo = init.body instanceof FormData ? init.body : init.body ? JSON.parse(String(init.body)) : null;
+    pedidos.push({ url: String(url), metodo: init.method ?? "GET", cabeceras: new Headers(init.headers), cuerpo });
+    const r = cola.shift();
+    if (r instanceof Response) return r;
+    return new Response(JSON.stringify(r ?? {}), { status: 200, headers: { "Content-Type": "application/json" } });
+  }) as unknown as typeof fetch;
+  return { pedidos, eleven: new ElevenLabs({ clave: "clave-eleven", fetch: f, agente: extra.agente }) };
+}
+
+/** Audio PCM de 16 bits tal como lo da ElevenLabs con output_format=pcm_24000. */
+export const pcmEleven = (n = 4800) => new Response(new Uint8Array(n).fill(7), { headers: { "Content-Type": "audio/pcm" } });

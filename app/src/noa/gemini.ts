@@ -12,6 +12,10 @@
 
 export const MODELO_POR_DEFECTO = "gemini-3.1-flash-lite";
 export const MODELO_VOZ_POR_DEFECTO = "gemini-3.8-flash-lite-tts";
+/** Si el modelo de voz se queda sin cuota, se usa este (tiene su propia cuota; algo más caro). */
+export const MODELO_VOZ_RESERVA_POR_DEFECTO = "gemini-3.8-flash-tts";
+/** Un modelo de voz sin cuota no se vuelve a probar en este tiempo (así no se gastan peticiones en balde). */
+const DESCANSO_SIN_CUOTA_MS = 10 * 60_000;
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 
 /** Cuánto se espera a Gemini antes de darlo por perdido. Mejor un error rápido que una Noa colgada. */
@@ -21,6 +25,8 @@ export interface ConfigGemini {
   clave?: string;
   modelo?: string;
   modeloVoz?: string;
+  /** Modelo de voz de reserva, si el principal se queda sin cuota. "ninguno" para no usar reserva. */
+  modeloVozReserva?: string;
   modeloDocumentos?: string;
   /** Otra dirección de la API (un proxy, o un Gemini simulado para probar). Por defecto, la de Google. */
   base?: string;
@@ -124,8 +130,11 @@ const REINTENTABLE = new Set([0, 408, 500, 502, 503, 504]);
  */
 const formaQueVale = new Map<string, "preferida" | "alternativa">();
 
-/** Para los tests: olvida lo aprendido sobre qué forma acepta cada modelo. */
-export const olvidarFormas = () => formaQueVale.clear();
+/** Modelos de voz que se han quedado sin cuota, y hasta cuándo no se vuelven a probar. */
+const sinCuota = new Map<string, number>();
+
+/** Para los tests: olvida lo aprendido sobre qué forma acepta cada modelo y qué modelos estaban sin cuota. */
+export const olvidarFormas = () => { formaQueVale.clear(); sinCuota.clear(); };
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -142,6 +151,32 @@ export class Gemini {
 
   get modeloVoz(): string {
     return this.cfg.modeloVoz || MODELO_VOZ_POR_DEFECTO;
+  }
+
+  /** Los modelos de voz en orden: el principal y, si lo hay, el de reserva. */
+  get modelosVoz(): string[] {
+    const reserva = this.cfg.modeloVozReserva ?? MODELO_VOZ_RESERVA_POR_DEFECTO;
+    return [this.modeloVoz, ...(reserva && reserva !== "ninguno" && reserva !== this.modeloVoz ? [reserva] : [])];
+  }
+
+  /**
+   * Prueba los modelos de voz en orden. Si uno dice que no tiene cuota (429), se apunta que está agotado
+   * (no se vuelve a probar en 10 minutos) y se pasa al siguiente. Si todos están agotados, 429.
+   */
+  private async conModeloVoz<T>(f: (modelo: string) => Promise<T>): Promise<T> {
+    let ultimo: unknown = new ErrorGemini(429, "Todos los modelos de voz están sin cuota");
+    for (const modelo of this.modelosVoz) {
+      if ((sinCuota.get(modelo) ?? 0) > Date.now()) continue;
+      try {
+        return await f(modelo);
+      } catch (e) {
+        if (!(e instanceof ErrorGemini) || e.status !== 429) throw e;
+        sinCuota.set(modelo, Date.now() + DESCANSO_SIN_CUOTA_MS);
+        console.error(`Modelo de voz sin cuota, se prueba el siguiente: ${modelo}. ${e.message}`);
+        ultimo = e;
+      }
+    }
+    throw ultimo;
   }
 
   private url(modelo: string, metodo: "generateContent" | "streamGenerateContent") {
@@ -166,7 +201,8 @@ export class Gemini {
           signal: senal,
         });
         if (r.ok) return r;
-        const detalle = (await r.text().catch(() => "")).slice(0, 300);
+        // Entero (hasta 1500): en un 429, Gemini dice qué cuota exacta se ha agotado (por minuto, por día...).
+        const detalle = (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 1500);
         fallo = new ErrorGemini(r.status, `Gemini respondió ${r.status}: ${detalle}`);
       } catch (e) {
         if (externa?.aborted) throw e;
@@ -279,8 +315,8 @@ export class Gemini {
   async hablar(texto: string, voz: string, estilo: string, formato: "wav" | "mulaw" = "wav"): Promise<{ audio: Uint8Array; mime: string }> {
     const extra = formato === "mulaw" ? { responseFormat: { audio: { mimeType: "AUDIO_MULAW" } } } : {};
     const { nuevo, clasico } = this.cuerposVoz(texto, voz, estilo, extra);
-    const r = await this.conAlternativa(`voz:${this.modeloVoz}`, () => this.llamar(this.modeloVoz, nuevo, ESPERA_MS.voz),
-                                        () => this.llamar(this.modeloVoz, clasico, ESPERA_MS.voz));
+    const r = await this.conModeloVoz((modelo) => this.conAlternativa(`voz:${modelo}`, () => this.llamar(modelo, nuevo, ESPERA_MS.voz),
+                                                                      () => this.llamar(modelo, clasico, ESPERA_MS.voz)));
     const datos = (r?.candidates?.[0]?.content?.parts ?? []).find((p: Parte) => p.inlineData)?.inlineData;
     if (!datos?.data) throw new ErrorGemini(502, "Gemini no ha devuelto audio");
     const bytes = deBase64(datos.data);
@@ -296,9 +332,9 @@ export class Gemini {
    */
   async *hablarEnDirecto(texto: string, voz: string, estilo: string, cancelar?: AbortSignal): AsyncGenerator<{ pcm: Uint8Array; frecuencia: number }> {
     const { nuevo, clasico } = this.cuerposVoz(texto, voz, estilo);
-    const r = await this.conAlternativa(`voz-directo:${this.modeloVoz}`,
-      () => this.pedir(this.modeloVoz, nuevo, ESPERA_MS.voz, "streamGenerateContent", cancelar),
-      () => this.pedir(this.modeloVoz, clasico, ESPERA_MS.voz, "streamGenerateContent", cancelar));
+    const r = await this.conModeloVoz((modelo) => this.conAlternativa(`voz-directo:${modelo}`,
+      () => this.pedir(modelo, nuevo, ESPERA_MS.voz, "streamGenerateContent", cancelar),
+      () => this.pedir(modelo, clasico, ESPERA_MS.voz, "streamGenerateContent", cancelar)));
     let resto: Uint8Array | null = null; // un byte suelto entre trozos (las muestras son de 2 bytes)
     let primero = true;
     for await (const evento of eventosSse(r.body!)) {

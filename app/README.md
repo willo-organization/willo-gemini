@@ -119,6 +119,11 @@ Todo cabe en el **plan gratuito** de Workers (los Durable Objects con SQLite son
 | `GEMINI_API_KEY` | Secreto | Clave de Gemini. Sin ella, la demo va sin IA |
 | `GEMINI_MODELO` | `wrangler.jsonc` | Razona, transcribe y lee fotos. Por defecto `gemini-3.1-flash-lite` (el más barato para proyectos nuevos) |
 | `GEMINI_MODELO_VOZ` | `wrangler.jsonc` | Voz. Por defecto `gemini-3.8-flash-lite-tts` (la voz más barata) |
+| `ELEVENLABS_API_KEY` | Secreto, opcional | ElevenLabs como otro motor de voz y transcripción de reserva (Scribe) |
+| `VOZ_MOTORES` | Opcional | Orden de los motores de voz. Por defecto `gemini,elevenlabs`; `elevenlabs,gemini` para que hable primero ElevenLabs |
+| `ELEVENLABS_VOICE_ID`, `ELEVENLABS_VOICE_ID_MASCULINA`, `ELEVENLABS_TTS_MODEL` | Opcionales | Voces y modelo de ElevenLabs (por defecto, las de la demo de siempre y `eleven_flash_v2_5`) |
+| `ELEVENLABS_AGENT_ID` | Opcional | Para el banco que quiera un agente de ElevenLabs Agents (`elevenlabs/`) |
+| `GEMINI_MODELO_VOZ_RESERVA` | `wrangler.jsonc` | Voz de reserva si la principal se queda sin cuota. Por defecto `gemini-3.8-flash-tts` (su propia cuota; algo más cara). `ninguno` para no usarla |
 | `GEMINI_MODELO_DOCUMENTOS` | Opcional | Otro modelo solo para leer fotos, si el barato lee mal (p. ej. `gemini-3.6-flash`) |
 | `WILLO_HOY` | `wrangler.jsonc` | Fecha fija de la demo (`2026-11-08`) |
 | `WILLO_LIMITE_DIARIO_IA` | Opcional | Usos de la IA al día por banco. Por defecto 4000 en la demo pública y sin tope en los demás |
@@ -127,6 +132,16 @@ Todo cabe en el **plan gratuito** de Workers (los Durable Objects con SQLite son
 | `WILLO_TELEFONO_JAVI` | Secreto, opcional | Teléfono de verdad para el botón «Llamar a Javi» |
 
 Si Google cambia el nombre de un modelo, basta con cambiar la variable: no hay que tocar el código.
+
+### Motores de voz: Gemini y ElevenLabs
+
+La voz de Noa puede salir de **Gemini TTS** o de **ElevenLabs**, todo desde el mismo Worker de Cloudflare (`src/noa/voz.ts`).
+Cada banco pone el orden en `motoresVoz` (o con `VOZ_MOTORES`). Si un motor se queda sin cuota o falla, habla el siguiente, y el agotado descansa 10 minutos. Solo si ninguno puede, Noa usa la voz del dispositivo.
+- Gemini tiene, además, su propio modelo de reserva (`GEMINI_MODELO_VOZ_RESERVA`).
+- Si Gemini no puede transcribir, transcribe **Scribe** de ElevenLabs.
+- Quien quiera el agente completo de **ElevenLabs Agents** tiene el prompt y las herramientas en [`elevenlabs/`](elevenlabs), apuntando a la API de Willo en Cloudflare. El Worker le da la URL firmada: `GET /voz/signed-url`.
+
+Lo que no cambia: Noa **piensa** siempre con Gemini (Flash-Lite), y las cuentas las hace el código.
 
 ### Voces
 

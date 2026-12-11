@@ -15,8 +15,13 @@ export interface ConfigBanco {
   nombre: string;
   /** Cómo se llama el asistente de voz en este banco. */
   asistente: string;
-  /** Voces de Gemini TTS (ver README: lista de voces). La persona elige en ajustes. */
-  voces: { femenina: string; masculina: string };
+  /** Voces de cada motor de voz (ver README). La persona elige mujer u hombre en ajustes. */
+  voces: { gemini: { femenina: string; masculina: string }; elevenlabs: { femenina: string; masculina: string } };
+  /**
+   * Motores de voz en orden de preferencia. Si el primero se queda sin cuota o falla, se usa el siguiente.
+   * Se puede cambiar sin tocar el código con la variable VOZ_MOTORES (por ejemplo "elevenlabs,gemini").
+   */
+  motoresVoz: ("gemini" | "elevenlabs")[];
   /** Cómo habla: se le pasa al modelo de voz como estilo. */
   estiloVoz: string;
   /**
@@ -37,8 +42,13 @@ export const BANCOS: Record<string, ConfigBanco> = {
     id: "demo",
     nombre: "Banco de demostración",
     asistente: "Noa",
-    // Sulafat: cálida. Achird: cercana. Las dos hablan español.
-    voces: { femenina: "Sulafat", masculina: "Achird" },
+    voces: {
+      // Gemini: Sulafat (cálida) y Achird (cercana). Las dos hablan español.
+      gemini: { femenina: "Sulafat", masculina: "Achird" },
+      // ElevenLabs: las de la demo de siempre (se pueden cambiar con ELEVENLABS_VOICE_ID y ELEVENLABS_VOICE_ID_MASCULINA).
+      elevenlabs: { femenina: "dNjJKg63Fr5AXwIdkATa", masculina: "pNInz6obpgDQGcFmaJgB" },
+    },
+    motoresVoz: ["gemini", "elevenlabs"],
     estiloVoz: "Voz cálida, clara y tranquila, en español de España. Habla con calma y respeto, sin prisa.",
     muletillas: ["Un momento.", "Vale, lo miro.", "A ver.", "Déjame ver."],
     semilla: semillaDemo as unknown as Semilla,

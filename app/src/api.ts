@@ -27,7 +27,8 @@ import { ErrorApi, type Persona } from "./nucleo/tipos";
 import { Agente, type Canal, type EntradaTurno, nuevaSesion, saludar, type Sesion } from "./noa/agente";
 import { type CacheVoz, claveVoz, Locutor } from "./noa/locutor";
 import { aBase64, deBase64, ErrorGemini, type Gemini, SinClave } from "./noa/gemini";
-import { estiloDe, type PreferenciasVoz, vozDe } from "./noa/voz";
+import { ElevenLabs } from "./noa/elevenlabs";
+import { motorElevenLabs, motorGemini, type MotorVoz, type NombreMotor, type PreferenciasVoz, Voces } from "./noa/voz";
 import * as servicio from "./servicio";
 
 export interface AlmacenSesiones {
@@ -53,6 +54,10 @@ export interface ContextoApi {
   gastarIA?: () => Promise<boolean>;
   /** Mantiene vivo el trabajo que sigue después de responder (el Durable Object no se duerme). */
   esperar?: (p: Promise<unknown>) => void;
+  /** ElevenLabs (opcional): otro motor de voz, transcripción de reserva y agentes de ElevenLabs Agents. */
+  eleven?: ElevenLabs;
+  /** Orden de los motores de voz, si no es el del banco (variable VOZ_MOTORES). */
+  ordenVoz?: NombreMotor[];
 }
 
 // ---------- Validación (lo que antes hacía Pydantic) ----------
@@ -146,7 +151,21 @@ function describirError(e: unknown): { status: number; detail: string } {
 export function crearApi(ctx: ContextoApi): Hono {
   const app = new Hono().basePath(`/v1/bancos/${ctx.banco.id}`);
   const { estado, banco, gemini } = ctx;
-  const agente = new Agente(gemini, banco.asistente, banco.muletillas);
+  const eleven = ctx.eleven ?? new ElevenLabs({});
+  const motores: Record<NombreMotor, MotorVoz> = { gemini: motorGemini(gemini, banco), elevenlabs: motorElevenLabs(eleven, banco) };
+  const voces = new Voces((ctx.ordenVoz?.length ? ctx.ordenVoz : banco.motoresVoz).map((n) => motores[n]).filter(Boolean));
+  /** Gemini transcribe; si no puede (cuota, fallo), Scribe de ElevenLabs. */
+  const transcribir = async (audio: Uint8Array, mime: string, palabras: string[] = []): Promise<string> => {
+    if (!gemini.disponible && eleven.disponible) return eleven.transcribir(audio, mime);
+    try {
+      return await gemini.transcribir(audio, mime, palabras);
+    } catch (e) {
+      if (!eleven.disponible) throw e;
+      console.error("Gemini no ha podido transcribir; se usa Scribe de ElevenLabs:", (e as Error).message);
+      return eleven.transcribir(audio, mime);
+    }
+  };
+  const agente = new Agente(gemini, banco.asistente, banco.muletillas, transcribir);
 
   const persona = (id: string): Persona => {
     const p = estado.persona(id);
@@ -496,30 +515,43 @@ export function crearApi(ctx: ContextoApi): Hono {
 
   app.get("/personas/:persona_id/informe_anual/resumen", (c) => c.json(informe.resumen(P(c), Number(c.req.query("anio")) || hoy().anio)));
 
-  /** Transcribe un audio (gasto dictado, o lo que sea) con Gemini. */
+  /** Transcribe un audio (gasto dictado, o lo que sea) con Gemini o, si no puede, con Scribe de ElevenLabs. */
   app.post("/gastos/transcribir", async (c) => {
-    if (!gemini.disponible) throw new SinClave();
+    if (!gemini.disponible && !eleven.disponible) throw new SinClave();
     const form = await c.req.formData().catch(() => null);
     const audio = form?.get("audio");
     if (!audio || typeof audio === "string") falla("audio", "Falta el audio");
     if (audio.size > 10_000_000) falla("audio", "El audio es demasiado largo");
     await gastar();
-    return c.json({ texto: await gemini.transcribir(new Uint8Array(await audio.arrayBuffer()), audio.type || "audio/webm") });
+    return c.json({ texto: await transcribir(new Uint8Array(await audio.arrayBuffer()), audio.type || "audio/webm") });
   });
 
   // ---------- Utilidades ----------
 
   app.post("/lectura_facil/comprobar", async (c) => c.json(comprobarLecturaFacil(texto(await cuerpo(c), "texto")!)));
 
-  /** Las voces de este banco y su estilo. */
-  app.get("/voz", (c) => c.json({ asistente: banco.asistente, voces: banco.voces, estilo: banco.estiloVoz, disponible: gemini.disponible }));
+  /**
+   * El asistente de este banco: sus voces y qué motores de voz tiene configurados.
+   * `disponible`: Noa puede conversar (hace falta Gemini, que es quien razona). `motores_voz`: quién pone la voz, en orden.
+   */
+  app.get("/voz", (c) => c.json({ asistente: banco.asistente, voces: banco.voces, estilo: banco.estiloVoz, disponible: gemini.disponible,
+                                  motores_voz: voces.nombres, agente_elevenlabs: eleven.tieneAgente }));
+
+  /**
+   * Para los bancos que usan un agente de ElevenLabs Agents (con las herramientas de Willo como webhooks):
+   * una URL firmada para abrir la conversación desde el navegador sin enseñar la clave.
+   */
+  app.get("/voz/signed-url", async (c) => {
+    if (!eleven.disponible) throw new ErrorApi(503, "Falta ELEVENLABS_API_KEY");
+    return c.json({ signed_url: await eleven.urlFirmada(), asistente: banco.asistente });
+  });
 
   /**
    * Las frases de espera del asistente («Un momento.»), ya con su voz, para que la app las tenga a mano y
    * las diga nada más terminar de hablar la persona. Se generan una vez por voz y salen de la caché.
    */
   app.get("/voz/muletillas", async (c) => {
-    if (!gemini.disponible) throw new SinClave();
+    if (!voces.disponible) throw new SinClave();
     const pref = preferenciasVoz({ voz: c.req.query("voz") === "masculina" ? "masculina" : "femenina" });
     const listas = await Promise.all(banco.muletillas.map(async (texto) => {
       try {
@@ -543,7 +575,7 @@ export function crearApi(ctx: ContextoApi): Hono {
     if (!t) throw new ErrorApi(422, "No hay texto");
     opcion(b, "voz", ["femenina", "masculina"] as const, "femenina");
     numero(b, "velocidad", { opcional: true, ge: 0.7, le: 1.2 });
-    if (!gemini.disponible) throw new SinClave();
+    if (!voces.disponible) throw new SinClave();
     const pref = preferenciasVoz(b);
     const { audio, mime } = await vozEntera(t, pref);
     return new Response(audio, { headers: { "Content-Type": mime, "Cache-Control": "no-store" } });
@@ -553,19 +585,22 @@ export function crearApi(ctx: ContextoApi): Hono {
 
   /** La voz de un texto de una vez (con caché: un saludo o una frase fija no se vuelven a generar). */
   async function vozEntera(t: string, pref: PreferenciasVoz): Promise<{ audio: Uint8Array; mime: string }> {
-    const voz = vozDe(banco, pref);
-    const estilo = estiloDe(banco, pref);
-    const clave = ctx.cacheVoz && pref.formato !== "mulaw" && t.length <= 220 ? await claveVoz(gemini.modeloVoz, voz, estilo, t) : undefined;
-    const guardada = clave ? await ctx.cacheVoz!.leer(clave).catch(() => undefined) : undefined;
-    if (guardada) return { audio: guardada, mime: "audio/wav" };
+    const cachea = ctx.cacheVoz && pref.formato !== "mulaw" && t.length <= 220;
+    if (cachea) {
+      // ¿Ya está dicha con la voz de alguno de los motores que se pueden usar ahora?
+      for (const m of voces.candidatos()) {
+        const guardada = await ctx.cacheVoz!.leer(await claveVoz(m.id(pref), t)).catch(() => undefined);
+        if (guardada) return { audio: guardada, mime: "audio/wav" };
+      }
+    }
     await gastar();
-    const r = await gemini.hablar(t, voz, estilo, pref.formato);
-    if (clave) await ctx.cacheVoz!.guardar(clave, r.audio).catch(() => {});
-    return r;
+    const r = await voces.hablar(t, pref);
+    if (cachea) await ctx.cacheVoz!.guardar(await claveVoz(r.motor.id(pref), t), r.audio).catch(() => {});
+    return { audio: r.audio, mime: r.mime };
   }
 
   async function conVoz(t: string, voz: unknown) {
-    if (!t || voz === false || !gemini.disponible) return undefined;
+    if (!t || voz === false || !voces.disponible) return undefined;
     try {
       const { audio, mime } = await vozEntera(t, preferenciasVoz(voz));
       return { mime, base64: aBase64(audio) };
@@ -662,7 +697,7 @@ export function crearApi(ctx: ContextoApi): Hono {
       liberar();
       throw e;
     }
-    const conAudio = s.canal !== "texto" && b.voz !== false && gemini.disponible;
+    const conAudio = s.canal !== "texto" && b.voz !== false && voces.disponible;
     // Si el turno falla a medias, la conversación vuelve a como estaba (nunca queda una pregunta sin su respuesta).
     const copia = { historial: [...s.historial], pendiente: s.pendiente, contexto: [...s.contexto], memoria: structuredClone(s.memoria), fin: s.fin };
     const deshacer = () => Object.assign(s, copia);
@@ -695,7 +730,7 @@ export function crearApi(ctx: ContextoApi): Hono {
       escritor.write(codificar.encode(JSON.stringify(o) + "\n")).catch(() => cancelar.abort());
     };
     const pref = preferenciasVoz(b.voz);
-    const locutor = conAudio ? new Locutor(gemini, vozDe(banco, pref), estiloDe(banco, pref), ctx.cacheVoz, enviar, cancelar.signal) : null;
+    const locutor = conAudio ? new Locutor(voces, pref, ctx.cacheVoz, enviar, cancelar.signal) : null;
     c.req.raw.signal?.addEventListener?.("abort", () => cancelar.abort());
 
     const trabajo = (async () => {
