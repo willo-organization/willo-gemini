@@ -41,6 +41,7 @@ Durable Object del banco (src/banco-do.ts)  ← datos de sus personas y conversa
 | `src/bancos/config.ts` | Cada banco: nombre del asistente, voces, datos, si es público, webs permitidas |
 | `public/static/` | Pantallas de la demo (las mismas de siempre) |
 | `public/sdk/noa.js` | SDK de voz para el navegador: micrófono manos libres, voz de Noa y herramientas de pantalla |
+| `scripts/empaquetar-archivos.mjs` | Mete `public/` dentro del Worker (`src/archivos.generado.ts`, no se sube al repo). Wrangler lo lanza solo antes de `dev` y `deploy` |
 | `data/seed.json` | Datos inventados de Javi y Lucía |
 | `test/` | Tests (Vitest). Gemini es falso: no gastan dinero ni necesitan clave |
 | `scripts/` | Cifras de lectura fácil para la presentación |
@@ -76,7 +77,7 @@ Para empezar de cero: `POST /api/demo/reset`. Si varias personas usan la demo a 
 ```bash
 cd app
 npm test            # Vitest: núcleo, documentos, Noa (turnos, herramientas, voz) y acceso
-npm run check       # tipos de TypeScript
+npm run check       # empaqueta public/ y comprueba los tipos de TypeScript
 ```
 
 GitHub Actions lo pasa en cada PR (`.github/workflows/app.yml`).

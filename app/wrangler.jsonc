@@ -8,13 +8,9 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
 
-  // Pantallas de la demo, iconos y el SDK de Noa. Las rutas que no son archivos van al Worker.
-  "assets": {
-    "directory": "./public",
-    "binding": "ASSETS",
-    "html_handling": "none",
-    "not_found_handling": "none"
-  },
+  // Pantallas de la demo, iconos y el SDK de Noa (public/) van dentro del Worker: este paso los empaqueta
+  // en src/archivos.generado.ts antes de cada publicación y de `wrangler dev`.
+  "build": { "command": "node scripts/empaquetar-archivos.mjs", "watch_dir": "public" },
 
   // Un Durable Object por banco: guarda sus personas y las conversaciones con Noa (SQLite: plan gratuito).
   "durable_objects": { "bindings": [{ "name": "BANCOS", "class_name": "BancoDO" }] },

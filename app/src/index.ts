@@ -3,7 +3,7 @@
  *
  *   /                      -> /demo/banco
  *   /demo, /demo/apoyo, /demo/banco   pantallas de la demo (public/static)
- *   /static/..., /sdk/noa.js          archivos (los sirve Cloudflare directamente)
+ *   /static/..., /sdk/noa.js          archivos de public/ (van dentro del Worker: scripts/empaquetar-archivos.mjs)
  *   /api/...               API del banco de demostración (las rutas de siempre)
  *   /v1/bancos/{banco}/... API de cualquier banco (con su clave o un token de persona)
  *   /v1/salud              para comprobar que está vivo
@@ -12,6 +12,7 @@
  */
 
 import { claveDelBanco, crearToken, permisoDe } from "./acceso";
+import { ARCHIVOS } from "./archivos.generado";
 import { banco as configBanco, type ConfigBanco } from "./bancos/config";
 import type { Entorno } from "./entorno";
 
@@ -39,6 +40,15 @@ function cors(banco: ConfigBanco, origen: string | null): Record<string, string>
 /** Rutas que puede usar el token de una persona: las suyas y la voz. */
 function permitidaConToken(resto: string, persona: string): boolean {
   return resto.startsWith(`/personas/${encodeURIComponent(persona)}/`) || resto === "/voz" || resto === "/voz/decir" || resto === "/lectura_facil/comprobar";
+}
+
+/** Un archivo de public/, con ETag para que el navegador no lo baje otra vez si no ha cambiado. */
+function archivo(request: Request, ruta: string, cache: string): Response {
+  const a = ARCHIVOS[ruta];
+  const etag = `"${a.etag}"`;
+  const cabeceras = { "Content-Type": a.tipo, "Cache-Control": cache, ETag: etag };
+  if (request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers: cabeceras });
+  return new Response(request.method === "HEAD" ? null : a.datos, { headers: cabeceras });
 }
 
 async function aLaApi(request: Request, env: Entorno, bancoId: string, resto: string, url: URL): Promise<Response> {
@@ -82,13 +92,8 @@ export default {
     if (ruta === "/") return Response.redirect(new URL("/demo/banco", url).toString(), 302);
     if (ruta === "/v1/salud") return json({ ok: true, gemini: !!env.GEMINI_API_KEY, modelo: env.GEMINI_MODELO, voz: env.GEMINI_MODELO_VOZ });
 
-    if (PANTALLAS[ruta]) {
-      const r = await env.ASSETS.fetch(new Request(new URL(PANTALLAS[ruta], url), request));
-      const sinCache = new Response(r.body, r);
-      // El navegador pregunta siempre si hay versión nueva: así nadie ve una pantalla vieja tras actualizar.
-      sinCache.headers.set("Cache-Control", "no-cache");
-      return sinCache;
-    }
+    // Las pantallas: el navegador pregunta siempre si hay versión nueva (así nadie ve una pantalla vieja tras actualizar).
+    if (PANTALLAS[ruta]) return archivo(request, PANTALLAS[ruta], "no-cache");
 
     // La demo de siempre: /api/... es el banco "demo".
     if (ruta.startsWith("/api/")) return aLaApi(request, env, "demo", ruta.slice(4), url);
@@ -96,6 +101,7 @@ export default {
     const m = /^\/v1\/bancos\/([a-z0-9_-]+)(\/.*)?$/.exec(ruta);
     if (m) return aLaApi(request, env, m[1], m[2] ?? "/", url);
 
-    return env.ASSETS.fetch(request);
+    if (ARCHIVOS[ruta]) return archivo(request, ruta, "public, max-age=300");
+    return json({ detail: "No existe esa página" }, 404);
   },
 } satisfies ExportedHandler<Entorno>;

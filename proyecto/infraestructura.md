@@ -44,5 +44,7 @@ Si la renovación sigue en manual, renovar antes del 06/12/2027: un .es caducado
 - [ ] Activar el bloqueo de modificaciones en DonDominio.
 - [ ] Correo con el dominio (Zoho Mail gratis o Google Workspace, unos 7 € por persona al mes).
 - [ ] Más adelante: registrar la marca «Willo» en la OEPM.
-- [ ] Publicar la app en Cloudflare desde este repo (`app/`, ver `app/README.md`) y poner el secreto `GEMINI_API_KEY`.
+- [x] Publicar la app en Cloudflare (Worker `willo-app` en https://app.willo.es, 11/12/2026).
+- [ ] Poner el secreto `GEMINI_API_KEY` en el Worker `willo-app` (sin él, la demo va sin voz ni IA).
+- [ ] Conectar el repo a Workers Builds (Root directory `app`) para que cada fusión en `main` se publique sola.
 - [ ] Cuando `app.willo.es` funcione, apagar el servicio de Render.
