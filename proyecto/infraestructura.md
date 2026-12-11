@@ -24,14 +24,16 @@ Si la renovación sigue en manual, renovar antes del 06/12/2027: un .es caducado
 | Correo del proyecto | willo.admin@gmail.com | Correo de contacto por ahora, hasta tener uno con el dominio (por ejemplo, hola@willo.es) |
 | Cloudflare | willo.admin@gmail.com | DNS de willo.es y la web (Worker `willo`) |
 | DonDominio | Cuenta de Shengyu Nolan | Registro y renovación de willo.es |
-| Render | — | Demo de la app (plan gratuito) |
+| Cloudflare (Worker `willo-app`) | willo.admin@gmail.com | La app de Willo en https://app.willo.es |
+| Google AI Studio (Gemini) | La cuenta de Google donde se cree la clave (mejor willo.admin@gmail.com) | Clave de la API de Gemini: voz, conversación y lectura de fotos |
 
 ## Servicios
 
 | Qué | Dónde | Coste |
 |---|---|---|
 | Web | Cloudflare Workers, se publica desde `web/` al fusionar en `main`. https://willo.es (antes https://willo.willo-admin.workers.dev) | Gratis |
-| Demo de la app | Render, se publica desde `backend/`. https://willo-sfh4.onrender.com/demo/banco | Gratis. Tras unos 15 minutos sin uso tarda hasta 1 minuto en arrancar: abrirla antes de presentar. El plan Starter (unos 7 $ al mes) lo evita |
+| Demo de la app | Cloudflare Workers (Worker `willo-app` con un Durable Object por banco), se publica desde `app/` al fusionar en `main`. https://app.willo.es | Gratis (plan Free de Workers). Arranca al momento: ya no hay que abrirla antes de presentar. Con muchos usuarios, Workers Paid: 5 $ al mes |
+| IA de Noa | Gemini: `gemini-3.1-flash-lite` (razona, transcribe y lee fotos) y `gemini-3.8-flash-lite-tts` (voz) | De pago por uso: unos 0,2 céntimos por turno de conversación. Ver `app/README.md` |
 | Certificado HTTPS | Cloudflare | Gratis |
 
 ## Pendiente
@@ -42,3 +44,5 @@ Si la renovación sigue en manual, renovar antes del 06/12/2027: un .es caducado
 - [ ] Activar el bloqueo de modificaciones en DonDominio.
 - [ ] Correo con el dominio (Zoho Mail gratis o Google Workspace, unos 7 € por persona al mes).
 - [ ] Más adelante: registrar la marca «Willo» en la OEPM.
+- [ ] Publicar la app en Cloudflare desde este repo (`app/`, ver `app/README.md`) y poner el secreto `GEMINI_API_KEY`.
+- [ ] Cuando `app.willo.es` funcione, apagar el servicio de Render.

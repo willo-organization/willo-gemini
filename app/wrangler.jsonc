@@ -1,0 +1,38 @@
+// Worker de la app de Willo (demo + API de los bancos + Noa con Gemini).
+// Publicar: `npx wrangler deploy` desde app/ (o Cloudflare Workers Builds con "Root directory" = app).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "willo-app",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+
+  // Pantallas de la demo, iconos y el SDK de Noa. Las rutas que no son archivos van al Worker.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+
+  // Un Durable Object por banco: guarda sus personas y las conversaciones con Noa (SQLite: plan gratuito).
+  "durable_objects": { "bindings": [{ "name": "BANCOS", "class_name": "BancoDO" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BancoDO"] }],
+
+  // La app de Willo en el dominio del proyecto. Cloudflare crea el DNS y el certificado al publicar.
+  "routes": [{ "pattern": "app.willo.es", "custom_domain": true }],
+
+  // Versiones de prueba de cada rama y PR.
+  "previews": {},
+
+  "vars": {
+    // Modelos de Gemini. Para cambiar de modelo basta con cambiar esto (o ponerlo en el panel de Cloudflare).
+    "GEMINI_MODELO": "gemini-3.1-flash-lite",
+    "GEMINI_MODELO_VOZ": "gemini-3.8-flash-lite-tts",
+    // Fecha fija de la demo: los datos son siempre los del guion.
+    "WILLO_HOY": "2026-11-08"
+  }
+  // Secretos (no van aquí): `npx wrangler secret put GEMINI_API_KEY`
+  // Opcionales: WILLO_CLAVES_BANCOS, WILLO_SECRETO_TOKENS, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID_DEMO, WILLO_TELEFONO_JAVI
+}

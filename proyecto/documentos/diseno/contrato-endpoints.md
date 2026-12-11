@@ -1,6 +1,6 @@
 # Willo · Contrato de endpoints
 
-Qué pide cada pantalla al backend y qué le devuelve. Sirve para que pantallas, backend y Noa (ElevenLabs) hablen el mismo idioma.
+Qué pide cada pantalla al backend y qué le devuelve. Sirve para que pantallas, backend y Noa (Gemini) hablen el mismo idioma.
 Revisado por Inés (8 nov). Cristina: echarle un vistazo. Fecha: 8 de noviembre de 2026.
 
 Leyenda: ✅ ya existe · ✏️ existe pero hay que cambiarlo · 🆕 hay que crearlo.
@@ -62,8 +62,8 @@ Pendiente: añadir estas dos metas a Javi en `seed.json`.
 
 ## 2-3. Hablar con Noa y respuesta
 
-### ✅ `GET /api/voz/signed-url`
-Devuelve la URL firmada de ElevenLabs para hablar con Noa sin enseñar la clave. Si faltan claves → `503` y la pantalla usa el modo sin voz.
+### ✅ `POST /api/personas/javi/noa/sesiones` y `POST .../noa/sesiones/{sesion}/turnos`
+Conversación con Noa por turnos (Gemini: entiende, razona con las herramientas y habla). La pantalla usa el SDK `/sdk/noa.js`. Si falta la clave de Gemini, `GET /api/voz` dice `disponible: false` y la pantalla usa el modo sin voz. Detalle en `app/INTEGRACION.md`.
 
 ### ✅ `POST /api/personas/javi/evaluar_compra` (herramienta de Noa)
 Petición:
@@ -107,7 +107,7 @@ Dos pasos para cumplir la regla "confirmar antes de usar los datos".
 
 ### 🆕 `POST /api/personas/javi/documentos/leer`
 - Entrada: `multipart/form-data` con `foto` (jpg/png).
-- El backend manda la imagen a **Claude con visión** y le pide este JSON fijo. **No guarda la imagen.**
+- El backend manda la imagen a **Gemini** (`gemini-3.1-flash-lite`, con visión) y le pide este JSON fijo. **No guarda la imagen.**
 - Todavía no hace cuentas: solo lo que pone el documento.
 
 Respuesta:
@@ -126,10 +126,10 @@ Respuesta:
 }
 ```
 Valores de `tipo`: `factura`, `recibo`, `ticket`, `nomina`, `multa`, `carta_banco`, `mensaje`, `otro`.
-- `mensaje`: pantallazo de un WhatsApp, SMS, Instagram o correo. Trae además `texto_mensaje` (lo que escribe la otra persona) y `telefono` (si se ve el número). **Las reglas antiestafa (código) revisan el mensaje** igual que cuando Javi lo cuenta por voz: si ven riesgo medio o alto, `sospechoso` es `true` aunque Claude no lo vea. La respuesta trae `senales` (frases cortas). Ejemplo: "He leído: mensaje de Carlos. Te pide 300 €. ¿Es correcto?"
+- `mensaje`: pantallazo de un WhatsApp, SMS, Instagram o correo. Trae además `texto_mensaje` (lo que escribe la otra persona) y `telefono` (si se ve el número). **Las reglas antiestafa (código) revisan el mensaje** igual que cuando Javi lo cuenta por voz: si ven riesgo medio o alto, `sospechoso` es `true` aunque el modelo no lo vea. La respuesta trae `senales` (frases cortas). Ejemplo: "He leído: mensaje de Carlos. Te pide 300 €. ¿Es correcto?"
 - `ticket`: el ticket de una compra que Javi ya ha hecho (tienda, bar, supermercado). `accion` suele ser `nada`: ya está pagado.
 Valores de `accion`: `pagar`, `nada`, `contestar`, `revisar`.
-Si Claude no puede leerlo → `422` con `"texto_lectura_facil": "No he podido leerlo bien. ¿Haces otra foto con más luz?"`.
+Si Gemini no puede leerlo → `422` con `"texto_lectura_facil": "No he podido leerlo bien. ¿Haces otra foto con más luz?"`.
 Si `sospechoso` es `true`, Noa ya avisa al leerlo, antes de "¿Es correcto?": "He leído: carta de la Seguridad Social. Cuidado. Puede ser una estafa. Te pide tu DNI y datos del banco. ¿Es correcto?". El motivo solo se lee si es corto (15 palabras o menos); entero sigue en `motivo_sospecha`.
 
 ### 🆕 `POST /api/personas/javi/documentos/confirmar`
@@ -274,5 +274,5 @@ En la API van como número; en pantalla siempre el nombre.
 ## Decidido (Inés, 8 de noviembre de 2026)
 
 1. **Leer documento en dos pasos** (`/documentos/leer` y luego `/documentos/confirmar`). Javi comprueba lo leído antes de que se hagan cuentas, porque la IA puede leer mal una cifra. Pantallas 5, 6 y 7.
-2. **Modelo: Claude Haiku** (con visión), con la clave de Anthropic. Antes, probarlo con 5 fotos reales: factura, ticket, multa, carta del banco y una foto mala. Si falla con las buenas, cambiar a Sonnet (una línea de código).
+2. **Modelo: Claude Haiku** (con visión), con la clave de Anthropic. *Cambiado en diciembre de 2026: ahora es Gemini (`gemini-3.1-flash-lite`); si lee mal, `GEMINI_MODELO_DOCUMENTOS` permite otro modelo sin tocar el código.* Antes, probarlo con 5 fotos reales: factura, ticket, multa, carta del banco y una foto mala. Si falla con las buenas, cambiar a Sonnet (una línea de código).
 3. **Guardar el resultado del envío** con `POST /avisos/{aviso_id}/resultado`. Se apunta igual si Javi no lo envía o si lo envía, sin juzgarle. Lo usan la pantalla 11 y el informe para el juzgado.

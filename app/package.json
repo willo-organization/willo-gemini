@@ -1,0 +1,24 @@
+{
+  "name": "willo-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "types": "wrangler types",
+    "cifras": "tsx scripts/cifras-lectura-facil.ts"
+  },
+  "dependencies": {
+    "hono": "^4.13.0",
+    "pdf-lib": "^1.17.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0",
+    "wrangler": "^4.50.0"
+  }
+}
