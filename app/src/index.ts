@@ -1,7 +1,7 @@
 /**
  * Worker de Willo en Cloudflare: la app (pantallas de la demo), la API de cada banco y Noa.
  *
- *   /                      -> /demo/banco
+ *   /                      portada: qué es Willo y que es una demo (enlaces a las pantallas)
  *   /demo, /demo/apoyo, /demo/banco   pantallas de la demo (public/static)
  *   /static/..., /sdk/noa.js          archivos de public/ (van dentro del Worker: scripts/empaquetar-archivos.mjs)
  *   /api/...               API del banco de demostración (las rutas de siempre)
@@ -20,6 +20,8 @@ import type { Entorno } from "./entorno";
 export { BancoDO } from "./banco-do";
 
 const PANTALLAS: Record<string, string> = {
+  // La portada explica que es una demo antes de enseñar la maqueta del banco (y no parece un banco de verdad).
+  "/": "/static/inicio.html",
   "/demo": "/static/persona.html",
   "/demo/": "/static/persona.html",
   "/demo/apoyo": "/static/apoyo.html",
@@ -134,7 +136,7 @@ async function atender(request: Request, env: Entorno): Promise<Response> {
   const url = new URL(request.url);
   const ruta = url.pathname;
 
-  if (ruta === "/") return Response.redirect(new URL("/demo/banco", url).toString(), 302);
+
   if (ruta === "/v1/salud") return json({ ok: true, gemini: !!env.GEMINI_API_KEY, modelo: env.GEMINI_MODELO, voz: env.GEMINI_MODELO_VOZ });
 
   // Las pantallas: el navegador pregunta siempre si hay versión nueva (así nadie ve una pantalla vieja tras actualizar).

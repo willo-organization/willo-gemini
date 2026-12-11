@@ -10,7 +10,7 @@ const PUBLIC = join(RAIZ, "public");
 const TIPOS = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8",
   ".webmanifest": "application/manifest+json", ".json": "application/json", ".svg": "image/svg+xml",
-  ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2",
+  ".png": "image/png", ".txt": "text/plain; charset=utf-8", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2",
 };
 const TEXTO = /^(text\/|application\/(javascript|json|manifest\+json)|image\/svg)/;
 

@@ -46,9 +46,13 @@ describe("Worker", () => {
     expect(r.headers.get("content-type")).toContain("javascript");
   });
 
-  it("/ lleva a la demo y una ruta que no existe da 404", async () => {
+  it("la portada dice que es una demo, nada se indexa y una ruta que no existe da 404", async () => {
     const { env } = entorno();
-    expect((await pedir(env, "/")).headers.get("location")).toBe("https://app.willo.es/demo/banco");
+    const portada = await pedir(env, "/");
+    expect(portada.status).toBe(200);
+    expect(await portada.text()).toContain("Esto es una demostración");
+    expect(await (await pedir(env, "/robots.txt")).text()).toContain("Disallow: /");
+    expect(await (await pedir(env, "/demo/banco")).text()).toContain('name="robots" content="noindex"');
     expect((await pedir(env, "/nada")).status).toBe(404);
   });
 

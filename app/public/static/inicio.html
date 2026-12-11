@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Willo · demo</title>
+<meta name="description" content="Demo de Willo, el asistente de voz que explica el dinero con palabras sencillas. Datos inventados: no es un banco y no pide claves ni datos.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F5F7F0">
+<link rel="icon" type="image/png" href="/static/icons/favicon-32.png">
+<style>
+  :root { --fondo: #F5F7F0; --salvia: #D3DFC8; --verde: #3E5A34; --texto: #1E2A1B; --suave: #4A5745; --blanco: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--fondo); color: var(--texto);
+         font-family: Helvetica, Arial, sans-serif; font-size: 19px; line-height: 1.45; padding: 24px; }
+  main { width: min(100%, 520px); }
+  .marca { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
+  .marca img { width: 56px; height: 56px; border-radius: 14px; }
+  .marca b { font-size: 34px; letter-spacing: -.5px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; }
+  p { margin: 0 0 16px; color: var(--suave); }
+  .aviso { background: var(--salvia); border-radius: 16px; padding: 16px 18px; color: var(--texto); margin: 20px 0 28px; }
+  .botones { display: grid; gap: 12px; }
+  a.boton { display: block; text-align: center; text-decoration: none; padding: 18px; border-radius: 16px; font-weight: 700;
+            background: var(--blanco); color: var(--verde); border: 2px solid var(--verde); }
+  a.boton.principal { background: var(--verde); color: var(--blanco); }
+  a.boton:focus-visible { outline: 3px solid #1E2A1B; outline-offset: 3px; }
+  footer { margin-top: 28px; font-size: 16px; }
+  footer a { color: var(--verde); }
+</style>
+</head>
+<body>
+<main>
+  <div class="marca"><img src="/static/icons/icon-192.png" alt=""><b>Willo</b></div>
+  <h1>La voz que explica tu dinero con palabras sencillas.</h1>
+  <p>Willo es un asistente de voz, Noa, para personas a las que la app del banco se les hace difícil. Explica, avisa de posibles estafas y la persona decide.</p>
+  <p class="aviso"><b>Esto es una demostración.</b> Todos los datos son inventados. No es un banco, no mueve dinero y nunca te pedirá claves, contraseñas ni datos de tu tarjeta.</p>
+  <div class="botones">
+    <a class="boton principal" href="/demo/banco">Ver la demo</a>
+    <a class="boton" href="/demo">Hablar con Noa (móvil de Javi)</a>
+    <a class="boton" href="/demo/apoyo">Móvil de Ana, la persona de apoyo</a>
+  </div>
+  <footer>Más sobre el proyecto en <a href="https://willo.es">willo.es</a>.</footer>
+</main>
+</body>
+</html>
