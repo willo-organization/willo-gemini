@@ -1,7 +1,6 @@
 /** Variables y secretos del Worker (ver wrangler.jsonc y README). */
 export interface Entorno {
   BANCOS: DurableObjectNamespace;
-  ASSETS: Fetcher;
   /** Secreto: clave de la API de Gemini (Google AI Studio). Sin ella, la demo funciona sin voz ni IA. */
   GEMINI_API_KEY?: string;
   /** Modelo que razona, transcribe y lee fotos. Por defecto, el más barato: gemini-3.1-flash-lite. */

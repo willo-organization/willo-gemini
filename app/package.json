@@ -6,9 +6,10 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "vitest run",
-    "check": "tsc --noEmit",
+    "check": "node scripts/empaquetar-archivos.mjs && tsc --noEmit",
     "types": "wrangler types",
-    "cifras": "tsx scripts/cifras-lectura-facil.ts"
+    "cifras": "tsx scripts/cifras-lectura-facil.ts",
+    "archivos": "node scripts/empaquetar-archivos.mjs"
   },
   "dependencies": {
     "hono": "^4.13.0",
