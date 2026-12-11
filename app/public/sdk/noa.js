@@ -12,6 +12,7 @@
 //     alHerramienta: ({ nombre, args, resultado }) => {}, // lo que ha consultado Noa (para pintar la pantalla)
 //     alCambiarModo: ({ modo }) => {},                   // "escuchando" | "pensando" | "hablando"
 //     alNivel: (nivel) => {},                            // volumen del micro, de 0 a 1 (para animar)
+//     alSinVoz: ({ texto }) => {},                        // una respuesta sin voz de Gemini (límite): la dice la voz del dispositivo
 //     alTerminar: () => {},
 //   });
 //   noa.enviarTexto("¿Cuánto me queda?");  noa.interrumpir();  noa.silenciar(true);  await noa.terminar();
@@ -507,6 +508,7 @@ export class Conversacion {
             haHablado = true;
             callarEspera();
             sinVoz.push(e.texto);
+            try { this.o.alSinVoz?.({ texto: e.texto }); } catch { /* la pantalla no debe romper la conversación */ }
             break;
           case "error":
             throw Object.assign(new Error(e.detail || "Noa no ha podido contestar"), { status: e.status });
@@ -628,7 +630,7 @@ export class Conversacion {
 /**
  * Misma forma que `Conversation` de @elevenlabs/client (lo que usaba la demo), para cambiar de proveedor
  * sin reescribir las pantallas: startSession, endSession, setMicMuted, sendUserMessage, sendContextualUpdate.
- * Extras de Noa: onHerramienta, onLevel, interrupt().
+ * Extras de Noa: onHerramienta, onLevel, onSinVoz, interrupt().
  */
 export const Conversation = {
   async startSession(o) {
@@ -642,6 +644,7 @@ export const Conversation = {
       alHerramienta: (e) => o.onHerramienta?.(e),
       alCambiarModo: ({ modo }) => o.onModeChange?.({ mode: { escuchando: "listening", hablando: "speaking", pensando: "thinking" }[modo] }),
       alNivel: o.onLevel,
+      alSinVoz: (e) => o.onSinVoz?.(e),
       alTerminar: () => o.onDisconnect?.(),
       alError: (e) => o.onError?.(e),
     });

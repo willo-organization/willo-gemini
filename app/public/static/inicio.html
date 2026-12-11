@@ -24,6 +24,10 @@
   a.boton { display: block; text-align: center; text-decoration: none; padding: 18px; border-radius: 16px; font-weight: 700;
             background: var(--blanco); color: var(--verde); border: 2px solid var(--verde); }
   a.boton.principal { background: var(--verde); color: var(--blanco); }
+  .version { display: inline-block; background: var(--verde); color: var(--blanco); font-size: 14px; font-weight: 700;
+             border-radius: 999px; padding: 4px 12px; margin-bottom: 14px; }
+  .limite { background: var(--blanco); border: 2px solid var(--salvia); border-radius: 16px; padding: 14px 18px;
+            font-size: 17px; color: var(--texto); margin: -12px 0 28px; }
   a.boton:focus-visible { outline: 3px solid #1E2A1B; outline-offset: 3px; }
   footer { margin-top: 28px; font-size: 16px; }
   footer a { color: var(--verde); }
@@ -32,9 +36,11 @@
 <body>
 <main>
   <div class="marca"><img src="/static/icons/icon-192.png" alt=""><b>Willo</b></div>
+  <span class="version">Versión de prueba · voz de Gemini</span>
   <h1>La voz que explica tu dinero con palabras sencillas.</h1>
   <p>Willo es un asistente de voz, Noa, para personas a las que la app del banco se les hace difícil. Explica, avisa de posibles estafas y la persona decide.</p>
   <p class="aviso"><b>Esto es una demostración.</b> Todos los datos son inventados. No es un banco, no mueve dinero y nunca te pedirá claves, contraseñas ni datos de tu tarjeta.</p>
+  <p class="limite"><b>Para enseñar al equipo.</b> Noa entiende, piensa y habla con Gemini (Google). La voz tiene un límite de unas <b>10 respuestas habladas por minuto entre todos</b>. Si se pasa, Noa sigue igual, pero con la voz del móvil hasta el minuto siguiente. Mejor que hable una persona cada vez.</p>
   <div class="botones">
     <a class="boton principal" href="/demo/banco">Ver la demo</a>
     <a class="boton" href="/demo">Hablar con Noa (móvil de Javi)</a>
