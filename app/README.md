@@ -51,7 +51,7 @@ Durable Object del banco (src/banco-do.ts)  ← datos de sus personas y conversa
 1. El SDK escucha el micro y detecta cuándo la persona deja de hablar (750 ms de silencio). Manda la frase en WAV (16 kHz).
 2. En el servidor, a la vez: Gemini razona **con el audio** y otra llamada lo transcribe (para enseñarlo y guardarlo). Así no se espera a la transcripción.
 3. Gemini (Flash-Lite, pensando lo mínimo) decide qué decir y qué herramientas usar. Las herramientas de datos (`consultar_huchas`, `evaluar_compra`, `evaluar_pago`…) se ejecutan en el servidor con el mismo código que la API, y la pantalla se entera por un evento. Las de pantalla (`abrir_camara`, `responder_documento`) las ejecuta la app.
-4. La respuesta llega **en directo** (NDJSON). Cada frase pasa por Gemini TTS en streaming, y la primera empieza a sonar en cuanto está. Las frases que se repiten (saludos, frases fijas) salen de una caché, sin gastar modelo.
+4. La respuesta llega **en directo** (NDJSON). Cada respuesta del modelo pasa por Gemini TTS en streaming (una sola petición, para gastar poca cuota) y empieza a sonar en cuanto llega el primer trozo. Las frases que se repiten (saludos, frases fijas) salen de una caché, sin gastar modelo.
 5. Si la persona habla mientras Noa habla, o toca el micro, Noa se calla y la escucha.
 
 La conversación se guarda en el Durable Object del banco: el historial, lo que ya ha pensado comprar (para restarlo) y las llamadas a herramientas en curso. Los turnos de una misma conversación van de uno en uno. Si uno falla a medias, la conversación vuelve a como estaba. Se borra sola a las 6 horas sin uso.
@@ -139,6 +139,8 @@ Precios de Gemini (diciembre de 2026, por millón de tokens). Hay que revisarlos
 |---|---|---|
 | `gemini-3.1-flash-lite` | 0,25 $ texto e imagen · 0,50 $ audio | 1,50 $ |
 | `gemini-3.8-flash-lite-tts` | 0,50 $ (1 $ desde el 1-1-2027) | 6 $ de audio (12 $ desde el 1-1-2027) |
+
+**Cuota de voz:** Gemini limita las peticiones de voz por minuto según el nivel del proyecto (con el nivel actual, unas 10 al minuto). Cada respuesta de Noa es una petición, y las frases repetidas salen de la caché. Si se agota, Noa sigue con la voz del dispositivo hasta el minuto siguiente. Para más personas a la vez, subid el nivel del proyecto en Google AI Studio (Usage & Billing).
 
 Un turno de conversación (transcribir + razonar + unos 6 segundos de voz) sale por **unos 0,2 céntimos**. La mayor parte es la voz. Leer una foto cuesta menos de 0,1 céntimos.
 
