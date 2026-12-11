@@ -9,39 +9,39 @@
 //     nombre: "Javi",
 //     herramientas: { abrir_camara: async () => "ok" },   // lo que tu pantalla sabe hacer
 //     alMensaje: ({ fuente, texto }) => {},              // fuente: "persona" | "noa"
+//     alHerramienta: ({ nombre, args, resultado }) => {}, // lo que ha consultado Noa (para pintar la pantalla)
 //     alCambiarModo: ({ modo }) => {},                   // "escuchando" | "pensando" | "hablando"
+//     alNivel: (nivel) => {},                            // volumen del micro, de 0 a 1 (para animar)
 //     alTerminar: () => {},
 //   });
-//   noa.enviarTexto("¿Cuánto me queda?");   noa.silenciar(true);   await noa.terminar();
+//   noa.enviarTexto("¿Cuánto me queda?");  noa.interrumpir();  noa.silenciar(true);  await noa.terminar();
 //
-// Funciona en manos libres: escucha, detecta cuándo la persona deja de hablar, contesta con la voz de
-// Noa y vuelve a escuchar. Mientras Noa habla no escucha (así no se oye a sí misma).
+// Manos libres: escucha, detecta cuándo la persona deja de hablar y manda la frase. La respuesta llega
+// en directo: la voz de Noa empieza a sonar en cuanto está la primera frase. Si la persona habla mientras
+// Noa habla (o mientras piensa), Noa se calla y la escucha. También se la puede cortar con un toque (interrumpir).
+// Si la red falla, reintenta; si la conversación caducó, abre otra sin que se note.
 // También exporta `Conversation`, con la misma forma que el SDK de ElevenLabs que usaba la demo.
 
-const MUESTRAS_SALIDA = 16000;           // el audio va a Gemini en WAV de 16 kHz (pesa poco y se entiende bien)
-const SILENCIO_FIN_MS = 900;             // tanto silencio después de hablar = ha terminado la frase
-const HABLA_MINIMA_MS = 250;             // menos que esto es un ruido, no una frase
-const FRASE_MAXIMA_MS = 15000;           // nadie habla 15 segundos seguidos a Noa: se manda lo que haya
-const PRE_ROLL_MS = 300;                 // lo de justo antes de detectar la voz (para no comerse la primera sílaba)
+const MUESTRAS_SALIDA = 16000;      // el audio va a Gemini en WAV de 16 kHz (pesa poco y se entiende bien)
+const SILENCIO_FIN_MS = 750;        // tanto silencio después de hablar = ha terminado la frase
+const HABLA_MINIMA_MS = 280;        // menos que esto es un ruido, no una frase
+const FRASE_MAXIMA_MS = 15000;      // nadie habla 15 segundos seguidos a Noa: se manda lo que haya
+const PRE_ROLL_MS = 350;            // lo de justo antes de detectar la voz (para no comerse la primera sílaba)
+const CORTAR_MS = 260;              // voz seguida y fuerte mientras Noa habla = la persona quiere hablar
+const ESPERA_RESPUESTA_MS = 25000;  // sin noticias del servidor en este tiempo, se da por perdido
 
-function base64DeBytes(bytes) {
+const base64DeBytes = (bytes) => {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(s);
-}
-function bytesDeBase64(b64) {
-  const s = atob(b64);
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-  return out;
-}
+};
+const bytesDeBase64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const conTiempo = (senal, ms) => (senal && AbortSignal.any ? AbortSignal.any([senal, AbortSignal.timeout(ms)]) : senal || AbortSignal.timeout(ms));
 
-/** Float32 a cualquier frecuencia -> WAV mono de 16 bits a 16 kHz. */
+/** Float32 a cualquier frecuencia -> WAV mono de 16 bits a 16 kHz (media de las muestras de cada hueco). */
 function wav(trozos, frecuencia) {
   const total = trozos.reduce((s, t) => s + t.length, 0);
-  const entrada = new Float32Array(total);
-  let o = 0;
-  for (const t of trozos) { entrada.set(t, o); o += t.length; }
   const ratio = frecuencia / MUESTRAS_SALIDA;
   const n = Math.floor(total / ratio);
   const buf = new ArrayBuffer(44 + n * 2);
@@ -50,13 +50,16 @@ function wav(trozos, frecuencia) {
   txt(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); txt(8, "WAVE"); txt(12, "fmt "); v.setUint32(16, 16, true);
   v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, MUESTRAS_SALIDA, true); v.setUint32(28, MUESTRAS_SALIDA * 2, true);
   v.setUint16(32, 2, true); v.setUint16(34, 16, true); txt(36, "data"); v.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i++) {
-    // media de las muestras que caen en este hueco (evita ruido al bajar la frecuencia)
-    const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio));
-    let suma = 0;
-    for (let j = a; j < b && j < total; j++) suma += entrada[j];
-    const x = Math.max(-1, Math.min(1, suma / (b - a)));
-    v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+  let i = 0, suma = 0, cuenta = 0, k = 0, limite = ratio;
+  for (const t of trozos) {
+    for (let j = 0; j < t.length; j++, k++) {
+      suma += t[j]; cuenta++;
+      if (k + 1 >= limite && i < n) {
+        const x = Math.max(-1, Math.min(1, suma / cuenta));
+        v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+        i++; suma = 0; cuenta = 0; limite = (i + 1) * ratio;
+      }
+    }
   }
   return new Uint8Array(buf);
 }
@@ -71,29 +74,36 @@ class Captura extends AudioWorkletProcessor {
 }
 registerProcessor("noa-captura", Captura);`;
 
-/** Micrófono con detección de voz. Llama a alFrase(wavBytes) cada vez que la persona termina de hablar. */
+/**
+ * Micrófono con detección de voz. Tres modos:
+ *  - "escuchar": espera a que la persona hable y, cuando termina la frase, llama a alFrase(wav).
+ *  - "vigilar":  Noa está hablando o pensando. Si la persona habla fuerte un rato, llama a alCortar() y pasa a grabar.
+ *  - "nada":     no hace caso a lo que oye.
+ */
 class Microfono {
-  constructor(alFrase, alEmpezarAHablar) {
+  constructor({ alFrase, alCortar, alNivel }) {
     this.alFrase = alFrase;
-    this.alEmpezarAHablar = alEmpezarAHablar;
-    this.activo = false;      // escuchando (no mientras Noa habla o piensa)
-    this.silenciado = false;  // la persona ha apagado el micro
+    this.alCortar = alCortar;
+    this.alNivel = alNivel;
+    this.modo = "nada";
+    this.silenciado = false;
+    this.ruido = 0.006;   // ruido de fondo, se aprende
+    this.eco = 0;         // lo que entra por el micro de la propia voz de Noa, se aprende mientras habla
+    this.ultimoNivel = 0;
   }
 
   async abrir(contexto) {
     this.contexto = contexto;
     this.flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     this.fuente = contexto.createMediaStreamSource(this.flujo);
-    const alTrozo = (datos) => this.trozo(datos);
-    if (contexto.audioWorklet) {
+    if (contexto.audioWorklet && typeof AudioWorkletNode !== "undefined") {
       const url = URL.createObjectURL(new Blob([CODIGO_CAPTURA], { type: "application/javascript" }));
-      await contexto.audioWorklet.addModule(url);
-      URL.revokeObjectURL(url);
+      try { await contexto.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
       this.nodo = new AudioWorkletNode(contexto, "noa-captura");
-      this.nodo.port.onmessage = (e) => alTrozo(e.data);
+      this.nodo.port.onmessage = (e) => this.trozo(e.data);
     } else {
       this.nodo = contexto.createScriptProcessor(2048, 1, 1);
-      this.nodo.onaudioprocess = (e) => alTrozo(new Float32Array(e.inputBuffer.getChannelData(0)));
+      this.nodo.onaudioprocess = (e) => this.trozo(new Float32Array(e.inputBuffer.getChannelData(0)));
     }
     this.fuente.connect(this.nodo);
     // El nodo tiene que llegar a la salida para que el navegador lo haga funcionar (sin volumen: no se oye).
@@ -101,43 +111,67 @@ class Microfono {
     this.mudo.gain.value = 0;
     this.nodo.connect(this.mudo).connect(contexto.destination);
     this.reiniciar();
-    this.ruido = 0.005;
   }
 
   reiniciar() {
-    this.antes = [];        // pre-roll
-    this.frase = null;      // trozos de la frase en curso
+    this.antes = [];      // pre-roll
+    this.frase = null;    // trozos de la frase en curso
     this.msVoz = 0;
     this.msSilencio = 0;
     this.msFrase = 0;
+    this.msModo = 0;
   }
 
-  escuchar(si) {
-    this.activo = si;
-    this.reiniciar();
+  poner(modo) {
+    if (modo === this.modo) return;
+    const grabando = this.frase && modo === "escuchar"; // ha cortado a Noa: sigue con la misma frase
+    this.modo = modo;
+    if (!grabando) this.reiniciar();
   }
 
   trozo(datos) {
-    if (!this.activo || this.silenciado) return;
-    const ms = (datos.length / this.contexto.sampleRate) * 1000;
+    if (this.modo === "nada" || this.silenciado) return;
+    const sr = this.contexto.sampleRate;
+    const ms = (datos.length / sr) * 1000;
     let suma = 0;
     for (let i = 0; i < datos.length; i++) suma += datos[i] * datos[i];
     const rms = Math.sqrt(suma / datos.length);
+    this.msModo += ms;
+    const ahora = performance.now();
+    if (this.alNivel && ahora - this.ultimoNivel > 80) { this.ultimoNivel = ahora; this.alNivel(Math.min(1, rms * 8)); }
+
+    if (this.modo === "vigilar") {
+      this.guardarAntes(datos);
+      // Los primeros 400 ms se aprende cuánto se cuela la voz de Noa; para cortarla hace falta bastante más que eso.
+      if (this.msModo < 400) { this.eco = Math.max(this.eco * 0.95, rms); return; }
+      this.eco = Math.max(this.eco * 0.999, Math.min(rms, this.eco * 1.5));
+      const umbral = Math.max(0.045, this.eco * 2.5, this.ruido * 5);
+      if (rms > umbral) {
+        this.msVoz += ms;
+        if (this.msVoz >= CORTAR_MS) {
+          this.frase = [...this.antes];
+          this.antes = [];
+          this.msFrase = this.msVoz;
+          this.msSilencio = 0;
+          this.modo = "escuchar";
+          this.alCortar?.();
+        }
+      } else this.msVoz = Math.max(0, this.msVoz - ms / 2);
+      return;
+    }
+
     const umbral = Math.max(0.012, this.ruido * 3);
     const hayVoz = rms > umbral;
     if (!this.frase) {
-      // El ruido de fondo se aprende mientras nadie habla.
-      if (!hayVoz) this.ruido = this.ruido * 0.97 + rms * 0.03;
-      this.antes.push(datos);
-      let total = this.antes.reduce((s, t) => s + t.length, 0);
-      while (total > (PRE_ROLL_MS / 1000) * this.contexto.sampleRate && this.antes.length > 1) total -= this.antes.shift().length;
+      if (!hayVoz) this.ruido = this.ruido * 0.97 + rms * 0.03; // el ruido de fondo se aprende mientras nadie habla
+      this.guardarAntes(datos);
       if (hayVoz) {
         this.msVoz += ms;
         if (this.msVoz >= 60) {
           this.frase = [...this.antes];
           this.antes = [];
           this.msFrase = 0;
-          this.alEmpezarAHablar?.();
+          this.msSilencio = 0;
         }
       } else this.msVoz = 0;
       return;
@@ -149,16 +183,117 @@ class Microfono {
       const frase = this.frase, habla = this.msVoz;
       this.reiniciar();
       if (habla >= HABLA_MINIMA_MS) {
-        this.activo = false; // hasta que Noa conteste
-        this.alFrase(wav(frase, this.contexto.sampleRate));
+        this.modo = "nada"; // hasta que Noa conteste
+        this.alFrase(wav(frase, sr));
       }
     }
   }
 
+  guardarAntes(datos) {
+    this.antes.push(datos);
+    let total = this.antes.reduce((s, t) => s + t.length, 0);
+    const max = (PRE_ROLL_MS / 1000) * this.contexto.sampleRate;
+    while (total > max && this.antes.length > 1) total -= this.antes.shift().length;
+  }
+
   cerrar() {
-    this.activo = false;
+    this.modo = "nada";
     try { this.fuente?.disconnect(); this.nodo?.disconnect(); this.mudo?.disconnect(); } catch { /* ya cerrado */ }
     this.flujo?.getTracks().forEach((t) => t.stop());
+  }
+}
+
+/** Reproduce la voz de Noa según llega, trozo a trozo, sin huecos entre trozos. */
+class Altavoz {
+  constructor(contexto) {
+    this.contexto = contexto;
+    this.salida = contexto.createGain();
+    this.salida.connect(contexto.destination);
+    this.fin = 0;
+    this.fuentes = new Set();
+    this.cola = Promise.resolve(); // los WAV se decodifican en orden
+    this.esperando = [];
+  }
+
+  get sonando() {
+    return this.fuentes.size > 0;
+  }
+
+  programar(buffer) {
+    const empieza = Math.max(this.contexto.currentTime + 0.03, this.fin);
+    const s = this.contexto.createBufferSource();
+    s.buffer = buffer;
+    s.connect(this.salida);
+    s.onended = () => {
+      this.fuentes.delete(s);
+      if (!this.fuentes.size) this.avisar();
+    };
+    this.fuentes.add(s);
+    s.start(empieza);
+    this.fin = empieza + buffer.duration;
+  }
+
+  avisar() {
+    const e = this.esperando;
+    this.esperando = [];
+    e.forEach((r) => r());
+  }
+
+  pcm(base64, frecuencia) {
+    const bytes = bytesDeBase64(base64);
+    const n = bytes.length >> 1;
+    if (!n) return;
+    const v = new DataView(bytes.buffer, bytes.byteOffset, n * 2);
+    const buffer = this.contexto.createBuffer(1, n, frecuencia || 24000);
+    const canal = buffer.getChannelData(0);
+    for (let i = 0; i < n; i++) canal[i] = v.getInt16(i * 2, true) / 0x8000;
+    this.cola = this.cola.then(() => this.programar(buffer));
+  }
+
+  wav(base64) {
+    const bytes = bytesDeBase64(base64);
+    const decodificado = this.contexto.decodeAudioData(bytes.buffer);
+    this.cola = this.cola.then(async () => {
+      try { this.programar(await decodificado); } catch (e) { console.warn("Noa: audio roto", e); }
+    });
+  }
+
+  /** Cuando acabe de sonar todo lo que hay programado. */
+  async terminado() {
+    await this.cola;
+    if (!this.fuentes.size) return;
+    await new Promise((r) => this.esperando.push(r));
+  }
+
+  parar() {
+    for (const s of this.fuentes) { try { s.stop(); } catch { /* ya parada */ } }
+    this.fuentes.clear();
+    this.fin = 0;
+    this.cola = Promise.resolve();
+    this.avisar();
+  }
+}
+
+/** Lee una respuesta NDJSON y da cada evento según llega. Si el servidor se calla demasiado, falla. */
+async function* lineas(respuesta) {
+  const lector = respuesta.body.pipeThrough(new TextDecoderStream()).getReader();
+  let resto = "";
+  try {
+    while (true) {
+      let vigilante;
+      const tiempo = new Promise((_, no) => { vigilante = setTimeout(() => no(new Error("Noa tarda demasiado. Prueba otra vez.")), ESPERA_RESPUESTA_MS); });
+      const { value, done } = await Promise.race([lector.read(), tiempo]).finally(() => clearTimeout(vigilante));
+      if (value) resto += value;
+      let i;
+      while ((i = resto.indexOf("\n")) >= 0) {
+        const linea = resto.slice(0, i).trim();
+        resto = resto.slice(i + 1);
+        if (linea) yield JSON.parse(linea);
+      }
+      if (done) break;
+    }
+  } finally {
+    lector.cancel().catch(() => {});
   }
 }
 
@@ -171,30 +306,42 @@ export class Conversacion {
   }
 
   constructor(o) {
-    this.o = { saludo: true, manosLibres: true, vozDelNavegador: true, canal: "voz", ...o };
+    this.o = { saludo: true, manosLibres: true, vozDelNavegador: true, interrumpirHablando: true, canal: "voz", ...o };
     this.api = String(o.api || "/api").replace(/\/$/, "");
     this.herramientas = o.herramientas || {};
     this.cerrada = false;
     this.modo = null;
     this.cola = Promise.resolve();
-  }
-
-  async peticion(ruta, cuerpo, metodo = "POST") {
-    const cabeceras = { "Content-Type": "application/json" };
-    if (this.o.token) cabeceras.Authorization = `Bearer ${this.o.token}`;
-    const r = await fetch(`${this.api}/personas/${encodeURIComponent(this.o.persona)}/noa/sesiones${ruta}`,
-                          { method: metodo, headers: cabeceras, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
-    const datos = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      const e = new Error(typeof datos.detail === "string" ? datos.detail : `Noa respondió ${r.status}`);
-      e.status = r.status;
-      throw e;
-    }
-    return datos;
+    this.interrumpida = false;
+    this.turnoActual = null; // AbortController del turno en curso
   }
 
   get voz() {
     return this.o.voz === false ? false : { voz: "femenina", velocidad: 1, ...(this.o.voz || {}) };
+  }
+
+  /** Una petición a la API de Noa. Reintenta una vez si la red falla o el servidor está saturado. */
+  async peticion(ruta, cuerpo, { metodo = "POST", senal, reintentar = true } = {}) {
+    const cabeceras = { "Content-Type": "application/json" };
+    if (this.o.token) cabeceras.Authorization = `Bearer ${this.o.token}`;
+    const url = `${this.api}/personas/${encodeURIComponent(this.o.persona)}/noa/sesiones${ruta}`;
+    for (let intento = 0; ; intento++) {
+      let r;
+      try {
+        r = await fetch(url, { method: metodo, headers: cabeceras, body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+                               signal: conTiempo(senal, ESPERA_RESPUESTA_MS) });
+      } catch (e) {
+        if (senal?.aborted) throw e;
+        if (!reintentar || intento > 0) throw Object.assign(new Error("Sin conexión. Prueba otra vez."), { causa: e });
+        await esperar(600); // la red ha fallado un momento
+        continue;
+      }
+      if (r.ok) return r;
+      const datos = await r.json().catch(() => ({}));
+      if (reintentar && intento === 0 && [502, 503, 504].includes(r.status)) { await esperar(600); continue; }
+      throw Object.assign(new Error(datos.texto_lectura_facil || (typeof datos.detail === "string" ? datos.detail : `Noa respondió ${r.status}`)),
+                          { status: r.status, paraLeer: datos.texto_lectura_facil });
+    }
   }
 
   cambiarModo(modo) {
@@ -205,62 +352,149 @@ export class Conversacion {
 
   async abrir() {
     const Contexto = window.AudioContext || window.webkitAudioContext;
-    this.contexto = new Contexto();
+    this.contexto = new Contexto({ latencyHint: "interactive" });
     if (this.contexto.state === "suspended") await this.contexto.resume().catch(() => {});
+    this.altavoz = new Altavoz(this.contexto);
+    // El micro y la conversación se abren a la vez: una espera menos.
+    const sesion = this.crearSesion(this.o.saludo);
     if (this.o.manosLibres) {
-      this.micro = new Microfono((bytes) => this.enCola(() => this.turno({ audio: { mime: "audio/wav", base64: base64DeBytes(bytes) } })),
-                                 () => this.callarse());
-      await this.micro.abrir(this.contexto);
+      this.micro = new Microfono({
+        alFrase: (bytes) => this.enCola(() => this.turno({ audio: { mime: "audio/wav", base64: base64DeBytes(bytes) } })),
+        alCortar: () => this.cortar(true),
+        alNivel: this.o.alNivel,
+      });
+      try {
+        await this.micro.abrir(this.contexto);
+      } catch (e) {
+        sesion.then(() => this.terminar(), () => this.terminar());
+        throw e;
+      }
     }
-    const r = await this.peticion("", {
-      canal: this.o.canal, nombre: this.o.nombre, saludo: this.o.saludo, voz: this.voz,
-      herramientas_cliente: Object.keys(this.herramientas),
-    });
+    let r;
+    try {
+      r = await sesion;
+    } catch (e) {
+      await this.terminar();
+      throw e;
+    }
+    this.enCola(() => this.manejarSimple(r));
+  }
+
+  async crearSesion(saludo) {
+    const r = await (await this.peticion("", {
+      canal: this.o.canal, nombre: this.o.nombre, saludo, voz: this.voz, herramientas_cliente: Object.keys(this.herramientas),
+    })).json();
     this.sesion = r.sesion_id;
-    this.enCola(() => this.manejar({ texto: r.texto, audio: r.audio, llamadas_cliente: [], fin: false }));
+    return r;
   }
 
   /** Todo pasa en orden: nunca dos turnos a la vez. */
   enCola(f) {
-    this.cola = this.cola.then(f).catch((e) => {
-      console.warn("Noa:", e);
-      this.o.alError?.(e);
-      if (!this.cerrada) this.escuchar();
-    });
+    this.cola = this.cola.then(f).catch((e) => this.fallo(e));
     return this.cola;
   }
 
-  async turno(cuerpo) {
-    if (this.cerrada) return;
-    this.cambiarModo("pensando");
-    const r = await this.peticion(`/${this.sesion}/turnos`, { ...cuerpo, voz: this.voz });
-    if (cuerpo.audio) {
-      if (!r.oido) return this.escuchar(); // no se ha entendido nada: sigue escuchando
-      this.o.alMensaje?.({ fuente: "persona", texto: r.oido });
-    }
-    return this.manejar(r);
+  async fallo(e) {
+    if (this.cerrada || e?.name === "AbortError") return;
+    console.warn("Noa:", e);
+    this.o.alError?.(e);
+    // Si el servidor trae una frase para la persona (por ejemplo, "espera un momento"), se dice.
+    if (e?.paraLeer) await this.decirConNavegador(e.paraLeer);
+    this.escuchar();
   }
 
-  async manejar(r) {
+  /** El saludo: texto y, si hay, su voz en WAV. */
+  async manejarSimple(r) {
     if (this.cerrada) return;
-    if (r.texto) this.o.alMensaje?.({ fuente: "noa", texto: r.texto });
-    const hablando = r.texto ? this.decir(r.texto, r.audio) : Promise.resolve();
-    if (r.llamadas_cliente?.length) {
-      const resultados = await Promise.all(r.llamadas_cliente.map(async (ll) => {
+    if (r.texto) {
+      this.o.alMensaje?.({ fuente: "noa", texto: r.texto });
+      if (r.audio?.base64) {
+        this.empezarAHablar();
+        this.altavoz.wav(r.audio.base64);
+        await this.altavoz.terminado();
+      } else await this.decirConNavegador(r.texto);
+    }
+    if (!this.turnoActual) this.escuchar();
+  }
+
+  /** Un turno en directo: la respuesta va llegando y sonando a la vez. */
+  async turno(cuerpo, { recuperar = true } = {}) {
+    if (this.cerrada) return;
+    const control = new AbortController();
+    this.turnoActual = control;
+    this.cambiarModo("pensando");
+    this.micro?.poner(this.o.interrumpirHablando ? "vigilar" : "nada");
+    const interrumpido = this.interrumpida;
+    this.interrumpida = false;
+    let respuesta;
+    try {
+      respuesta = await this.peticion(`/${this.sesion}/turnos`, { ...cuerpo, stream: true, voz: this.voz, interrumpido }, { senal: control.signal });
+    } catch (e) {
+      if (control.signal.aborted) return;
+      // La conversación caducó (horas sin hablar): se abre otra y se repite el turno, sin que se note.
+      if (e.status === 404 && recuperar && !cuerpo.resultados) {
+        await this.crearSesion(false);
+        return this.turno(cuerpo, { recuperar: false });
+      }
+      throw e;
+    }
+
+    let fin = null;
+    const sinVoz = [];
+    try {
+      for await (const e of lineas(respuesta)) {
+        if (control.signal.aborted || this.cerrada) return;
+        switch (e.tipo) {
+          case "oido":
+            this.o.alMensaje?.({ fuente: "persona", texto: e.texto });
+            break;
+          case "texto":
+            this.o.alMensaje?.({ fuente: "noa", texto: e.texto });
+            break;
+          case "herramienta":
+            try { this.o.alHerramienta?.(e); } catch (err) { console.warn("Noa: alHerramienta", err); }
+            break;
+          case "audio":
+            this.empezarAHablar();
+            if (e.formato === "pcm16") this.altavoz.pcm(e.base64, e.frecuencia);
+            else this.altavoz.wav(e.base64);
+            break;
+          case "sin_voz":
+            sinVoz.push(e.texto);
+            break;
+          case "error":
+            throw Object.assign(new Error(e.detail || "Noa no ha podido contestar"), { status: e.status });
+          case "fin":
+            fin = e;
+            break;
+        }
+      }
+    } catch (e) {
+      if (control.signal.aborted) return; // la persona ha cortado: ya se está grabando lo nuevo
+      throw e;
+    }
+    if (!fin || this.cerrada || control.signal.aborted) return;
+    // Era ruido, no una frase: a seguir escuchando.
+    if (cuerpo.audio && !fin.oido) return this.escuchar();
+
+    // Herramientas de la pantalla: se ejecutan mientras Noa habla, y el turno sigue con su resultado.
+    if (fin.llamadas_cliente?.length) {
+      const resultados = await Promise.all(fin.llamadas_cliente.map(async (ll) => {
         const f = this.herramientas[ll.nombre];
         try {
           return { id: ll.id, resultado: f ? await f(ll.args || {}) : { error: "La pantalla no sabe hacer esto" } };
-        } catch (e) {
-          return { id: ll.id, resultado: { error: String(e?.message || e) } };
+        } catch (err) {
+          return { id: ll.id, resultado: { error: String(err?.message || err) } };
         }
       }));
-      if (this.cerrada) return;
-      const siguiente = this.peticion(`/${this.sesion}/turnos`, { resultados, voz: this.voz });
-      await hablando;
-      return this.manejar(await siguiente);
+      if (this.cerrada || control.signal.aborted) return;
+      return this.turno({ resultados });
     }
-    await hablando;
-    if (r.fin) {
+
+    await this.altavoz.terminado();
+    for (const t of sinVoz) await this.decirConNavegador(t);
+    if (control.signal.aborted || this.cerrada) return;
+    if (fin.fin) {
       await this.terminar();
       this.o.alTerminar?.();
       return;
@@ -268,65 +502,64 @@ export class Conversacion {
     this.escuchar();
   }
 
+  empezarAHablar() {
+    this.cambiarModo("hablando");
+    this.micro?.poner(this.o.interrumpirHablando ? "vigilar" : "nada");
+  }
+
   escuchar() {
     if (this.cerrada) return;
+    this.turnoActual = null;
     this.cambiarModo("escuchando");
-    this.micro?.escuchar(true);
+    this.micro?.poner("escuchar");
   }
 
-  /** Reproduce la voz de Noa. Sin audio (sin clave de voz o un fallo), usa la voz del navegador si se permite. */
-  async decir(texto, audio) {
-    this.micro?.escuchar(false);
-    this.cambiarModo("hablando");
-    if (audio?.base64) {
-      try {
-        const buffer = await this.contexto.decodeAudioData(bytesDeBase64(audio.base64).buffer);
-        await new Promise((fin) => {
-          const s = this.contexto.createBufferSource();
-          s.buffer = buffer;
-          s.connect(this.contexto.destination);
-          s.onended = fin;
-          this.sonando = s;
-          s.start();
-        });
-        this.sonando = null;
-        return;
-      } catch (e) {
-        console.warn("No se pudo reproducir la voz de Noa:", e);
-      }
-    }
-    if (this.o.vozDelNavegador && "speechSynthesis" in window) {
-      await new Promise((fin) => {
-        const u = new SpeechSynthesisUtterance(texto.replace(/\[[^\]]*\]/g, ""));
-        u.lang = "es-ES";
-        u.rate = 0.9 * (this.voz?.velocidad || 1);
-        u.onend = u.onerror = fin;
-        speechSynthesis.speak(u);
-      });
-    }
+  /** Voz del dispositivo, si Gemini no ha dado audio. */
+  async decirConNavegador(texto) {
+    if (!this.o.vozDelNavegador || !("speechSynthesis" in window) || !texto) return;
+    this.empezarAHablar();
+    await new Promise((fin) => {
+      const u = new SpeechSynthesisUtterance(texto.replace(/\[[^\]]*\]/g, ""));
+      u.lang = "es-ES";
+      u.rate = 0.9 * (this.voz?.velocidad || 1);
+      u.onend = u.onerror = fin;
+      speechSynthesis.speak(u);
+    });
   }
 
-  /** La persona empieza a hablar: Noa se calla (por si acaso; normalmente no escucha mientras habla). */
-  callarse() {
-    try { this.sonando?.stop(); } catch { /* ya parado */ }
+  /** Noa se calla. Si `yaHabla`, es porque la persona ya ha empezado a hablar (el micro sigue grabando). */
+  cortar(yaHabla) {
+    const habiaAlgo = this.altavoz?.sonando || this.turnoActual || ("speechSynthesis" in window && speechSynthesis.speaking);
+    this.altavoz?.parar();
     if ("speechSynthesis" in window) speechSynthesis.cancel();
+    this.turnoActual?.abort();
+    this.turnoActual = null;
+    if (habiaAlgo) this.interrumpida = true;
+    // El turno cortado termina solo, sin hacer nada; lo siguiente entra detrás en la cola.
+    if (yaHabla) this.cambiarModo("escuchando");
+    else this.escuchar();
   }
 
   // ---------- Lo que puede hacer la pantalla ----------
 
+  /** Cortar a Noa (por ejemplo, con un toque en la pantalla) y escuchar. */
+  interrumpir() {
+    if (!this.cerrada) this.cortar(false);
+  }
+
   /** Lo que escribe la persona (o un mensaje de la app que empieza por "[Willo]"). Noa contesta. */
   enviarTexto(texto) {
-    this.micro?.escuchar(false);
-    this.callarse();
-    return this.enCola(async () => {
-      if (this.o.canal !== "texto") this.o.alMensajeEnviado?.({ texto });
-      return this.turno({ texto });
-    });
+    if (this.modo === "hablando" || this.turnoActual) this.cortar(true);
+    this.micro?.poner("nada");
+    return this.enCola(() => this.turno({ texto }));
   }
 
   /** Un dato para Noa que no necesita respuesta. */
   enviarContexto(contexto) {
-    return this.enCola(() => this.peticion(`/${this.sesion}/turnos`, { contexto, voz: false }).then(() => {}));
+    return this.enCola(async () => {
+      const r = await this.peticion(`/${this.sesion}/turnos`, { contexto, voz: false });
+      await r.body?.cancel();
+    });
   }
 
   silenciar(si) {
@@ -336,37 +569,42 @@ export class Conversacion {
   async terminar() {
     if (this.cerrada) return;
     this.cerrada = true;
-    this.callarse();
+    this.turnoActual?.abort();
+    this.altavoz?.parar();
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
     this.micro?.cerrar();
     this.contexto?.close().catch(() => {});
-    if (this.sesion) this.peticion(`/${this.sesion}`, null, "DELETE").catch(() => {});
+    if (this.sesion) this.peticion(`/${this.sesion}`, null, { metodo: "DELETE", reintentar: false }).catch(() => {});
   }
 }
 
 /**
  * Misma forma que `Conversation` de @elevenlabs/client (lo que usaba la demo), para cambiar de proveedor
  * sin reescribir las pantallas: startSession, endSession, setMicMuted, sendUserMessage, sendContextualUpdate.
+ * Extras de Noa: onHerramienta, onLevel, interrupt().
  */
 export const Conversation = {
   async startSession(o) {
-    let c = null;
-    const conv = await Conversacion.iniciar({
+    const c = await Conversacion.iniciar({
       api: o.api, persona: o.persona, token: o.token,
       nombre: o.dynamicVariables?.nombre,
       saludo: o.overrides?.agent?.firstMessage !== "",
       voz: { voz: o.voz || "femenina", velocidad: o.overrides?.tts?.speed || 1 },
       herramientas: o.clientTools || {},
       alMensaje: ({ fuente, texto }) => o.onMessage?.({ source: fuente === "persona" ? "user" : "ai", message: texto }),
+      alHerramienta: (e) => o.onHerramienta?.(e),
       alCambiarModo: ({ modo }) => o.onModeChange?.({ mode: { escuchando: "listening", hablando: "speaking", pensando: "thinking" }[modo] }),
+      alNivel: o.onLevel,
       alTerminar: () => o.onDisconnect?.(),
       alError: (e) => o.onError?.(e),
     });
-    c = conv;
     return {
       endSession: () => c.terminar(),
       setMicMuted: (si) => c.silenciar(si),
       sendUserMessage: (t) => { c.enviarTexto(t); },
       sendContextualUpdate: (t) => { c.enviarContexto(t); },
+      interrupt: () => c.interrumpir(),
+      get mode() { return c.modo; },
       conversacion: c,
     };
   },

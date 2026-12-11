@@ -51,9 +51,11 @@ describe("leer una foto", () => {
     expect((await demo().post(LEER, formConFoto())).status).toBe(503);
   });
 
-  it("si Gemini falla: 502", async () => {
-    const d = demo(geminiFalso([new Response("cuota", { status: 429 })]).gemini);
+  it("si Gemini falla: 502; si está saturado (aun reintentando): 503", async () => {
+    const d = demo(geminiFalso([new Response("", { status: 500 }), new Response("", { status: 500 })]).gemini);
     expect((await d.post(LEER, formConFoto())).status).toBe(502);
+    const d2 = demo(geminiFalso([new Response("cuota", { status: 429 }), new Response("cuota", { status: 429 })]).gemini);
+    expect((await d2.post(LEER, formConFoto())).status).toBe(503);
   });
 
   it("datos raros se limpian", async () => {

@@ -24,7 +24,8 @@ import * as huchas from "./nucleo/huchas";
 import * as informe from "./nucleo/informe";
 import * as limites from "./nucleo/limites";
 import { ErrorApi, type Persona } from "./nucleo/tipos";
-import { Agente, type Canal, nuevaSesion, saludar, type Sesion } from "./noa/agente";
+import { Agente, type Canal, type EntradaTurno, nuevaSesion, saludar, type Sesion } from "./noa/agente";
+import { type CacheVoz, claveVoz, Locutor } from "./noa/locutor";
 import { aBase64, deBase64, ErrorGemini, type Gemini, SinClave } from "./noa/gemini";
 import { estiloDe, type PreferenciasVoz, vozDe } from "./noa/voz";
 import * as servicio from "./servicio";
@@ -44,6 +45,14 @@ export interface ContextoApi {
   telefono?: (personaId: string) => string | undefined;
   /** Si es false, el reset de la demo no está permitido. */
   permitirReset?: boolean;
+  /** Voz ya generada (saludos, frases fijas): no se vuelve a pedir a Gemini. */
+  cacheVoz?: CacheVoz;
+  /** Guarda el estado del banco. Lo llama un turno en directo cuando termina (después de responder). */
+  guardarEstado?: () => Promise<void>;
+  /** Apunta un uso de la IA. false si el banco ya ha gastado lo de hoy. */
+  gastarIA?: () => Promise<boolean>;
+  /** Mantiene vivo el trabajo que sigue después de responder (el Durable Object no se duerme). */
+  esperar?: (p: Promise<unknown>) => void;
 }
 
 // ---------- Validación (lo que antes hacía Pydantic) ----------
@@ -116,6 +125,22 @@ function preferenciasVoz(v: unknown): PreferenciasVoz {
   return { voz: o.voz === "masculina" ? "masculina" : "femenina", velocidad, formato: o.formato === "mulaw" ? "mulaw" : "wav" };
 }
 
+/** El audio de una frase cabe de sobra: 2 MB en base64 son más de 45 segundos de WAV a 16 kHz. */
+const MAX_AUDIO_BASE64 = 2_800_000;
+
+/** Un error para la app, sin detalles internos (esos van al registro). */
+function describirError(e: unknown): { status: number; detail: string } {
+  if (e instanceof ErrorApi) return { status: e.status, detail: e.message };
+  if (e instanceof SinClave) return { status: 503, detail: "Falta GEMINI_API_KEY: la voz y la IA de Noa no están configuradas." };
+  if (e instanceof ErrorGemini) {
+    console.error(e.message);
+    return e.status === 429 ? { status: 503, detail: "Noa está muy ocupada ahora. Prueba otra vez en un momento." }
+                            : { status: 502, detail: "Gemini no ha respondido bien. Prueba otra vez en un rato." };
+  }
+  console.error(e);
+  return { status: 500, detail: "Error interno" };
+}
+
 // ---------- La API ----------
 
 export function crearApi(ctx: ContextoApi): Hono {
@@ -145,13 +170,8 @@ export function crearApi(ctx: ContextoApi): Hono {
       return c.json({ error: e.codigo, texto_lectura_facil: t, avisados }, e.status as 409);
     }
     if (e instanceof ErrorApi) return c.json(e.cuerpo ?? { detail: e.message }, e.status as 400);
-    if (e instanceof SinClave) return c.json({ detail: "Falta GEMINI_API_KEY: la voz y la IA de Noa no están configuradas." }, 503);
-    if (e instanceof ErrorGemini) {
-      console.error(e.message);
-      return c.json({ detail: "Gemini no ha respondido bien. Prueba otra vez en un rato." }, 502);
-    }
-    console.error(e);
-    return c.json({ detail: "Error interno" }, 500);
+    const { status, detail } = describirError(e);
+    return c.json({ detail }, status as 500);
   });
 
   // ---------- Banco y personas ----------
@@ -247,6 +267,7 @@ export function crearApi(ctx: ContextoApi): Hono {
     if (!gemini.disponible) throw new SinClave();
     const form = await c.req.formData().catch(() => null);
     const foto = form?.get("foto");
+    if (foto && typeof foto !== "string" && documentos.FORMATOS.has(foto.type)) await gastar();
     if (!foto || typeof foto === "string") return c.json({ error: "formato_no_valido", texto_lectura_facil: "Eso no es una foto. Haz una foto del papel." }, 415);
     try {
       const bytes = new Uint8Array(await foto.arrayBuffer());
@@ -482,6 +503,7 @@ export function crearApi(ctx: ContextoApi): Hono {
     const audio = form?.get("audio");
     if (!audio || typeof audio === "string") falla("audio", "Falta el audio");
     if (audio.size > 10_000_000) falla("audio", "El audio es demasiado largo");
+    await gastar();
     return c.json({ texto: await gemini.transcribir(new Uint8Array(await audio.arrayBuffer()), audio.type || "audio/webm") });
   });
 
@@ -504,22 +526,50 @@ export function crearApi(ctx: ContextoApi): Hono {
     numero(b, "velocidad", { opcional: true, ge: 0.7, le: 1.2 });
     if (!gemini.disponible) throw new SinClave();
     const pref = preferenciasVoz(b);
-    const { audio, mime } = await gemini.hablar(t, vozDe(banco, pref), estiloDe(banco, pref), pref.formato);
+    const { audio, mime } = await vozEntera(t, pref);
     return new Response(audio, { headers: { "Content-Type": mime, "Cache-Control": "no-store" } });
   });
 
   // ---------- Noa: conversación por turnos ----------
 
+  /** La voz de un texto de una vez (con caché: un saludo o una frase fija no se vuelven a generar). */
+  async function vozEntera(t: string, pref: PreferenciasVoz): Promise<{ audio: Uint8Array; mime: string }> {
+    const voz = vozDe(banco, pref);
+    const estilo = estiloDe(banco, pref);
+    const clave = ctx.cacheVoz && pref.formato !== "mulaw" && t.length <= 220 ? await claveVoz(gemini.modeloVoz, voz, estilo, t) : undefined;
+    const guardada = clave ? await ctx.cacheVoz!.leer(clave).catch(() => undefined) : undefined;
+    if (guardada) return { audio: guardada, mime: "audio/wav" };
+    await gastar();
+    const r = await gemini.hablar(t, voz, estilo, pref.formato);
+    if (clave) await ctx.cacheVoz!.guardar(clave, r.audio).catch(() => {});
+    return r;
+  }
+
   async function conVoz(t: string, voz: unknown) {
     if (!t || voz === false || !gemini.disponible) return undefined;
-    const pref = preferenciasVoz(voz);
     try {
-      const { audio, mime } = await gemini.hablar(t, vozDe(banco, pref), estiloDe(banco, pref), pref.formato);
+      const { audio, mime } = await vozEntera(t, preferenciasVoz(voz));
       return { mime, base64: aBase64(audio) };
     } catch (e) {
       console.error("Sin voz:", (e as Error).message);
       return undefined; // sin voz, la app enseña el texto (y puede usar la voz del dispositivo)
     }
+  }
+
+  /** Tope de gasto en IA del banco (la demo es pública). Si se pasa, 429 con una frase clara. */
+  async function gastar(): Promise<void> {
+    if (ctx.gastarIA && !(await ctx.gastarIA()))
+      throw new ErrorApi(429, "Hoy Noa ya ha hablado mucho. Vuelve mañana.", { detail: "Se ha llegado al límite de uso de la IA de hoy.",
+                                                                             texto_lectura_facil: "Hoy Noa ya ha hablado mucho. Vuelve mañana." });
+  }
+
+  /** Una conversación atiende un turno detrás de otro: dos a la vez mezclarían el historial. */
+  const ocupadas = new Map<string, Promise<void>>();
+  async function turnoExclusivo(id: string): Promise<() => void> {
+    while (ocupadas.has(id)) await ocupadas.get(id);
+    let liberar!: () => void;
+    ocupadas.set(id, new Promise<void>((r) => (liberar = r)));
+    return () => { ocupadas.delete(id); liberar(); };
   }
 
   const sesionDe = async (c: Context, p: Persona) => {
@@ -550,36 +600,110 @@ export function crearApi(ctx: ContextoApi): Hono {
   /**
    * Un turno de la conversación. Manda UNA de estas cosas:
    *   { texto }                       lo que dice o escribe la persona (o un mensaje "[Willo] ..." de la app)
-   *   { audio: { mime, base64 } }     lo que dice por el micro (se transcribe con Gemini)
+   *   { audio: { mime, base64 } }     lo que dice por el micro (Gemini lo entiende y lo transcribe a la vez)
    *   { contexto }                    un dato para Noa que no necesita respuesta
    *   { resultados: [{ id, resultado }] }   lo que han devuelto las herramientas de la app
-   * Devuelve { oido, texto, audio, llamadas_cliente, fin }.
+   * Opcional: { interrumpido: true } si la persona cortó a Noa; { voz: {...} | false }.
+   *
+   * Sin `stream`: devuelve { oido, texto, audio, llamadas_cliente, herramientas, fin } al final.
+   * Con `stream: true`: devuelve NDJSON, una línea por cosa, en cuanto pasa:
+   *   {tipo:"oido"} {tipo:"texto"} {tipo:"herramienta"} {tipo:"audio", formato:"pcm16"|"wav", frase, base64}
+   *   {tipo:"sin_voz"} y al final {tipo:"fin", llamadas_cliente, fin} (o {tipo:"error", detail}).
    */
   app.post("/personas/:persona_id/noa/sesiones/:sesion_id/turnos", async (c) => {
     const p = P(c);
-    const s = await sesionDe(c, p);
     const b = await cuerpo(c);
-    let oido: string | undefined;
-    let entrada: { texto?: string; contexto?: string; resultados?: { id: string; resultado: unknown }[] };
+    let entrada: EntradaTurno;
     if (b.audio) {
       const a = b.audio as Cuerpo;
-      if (typeof a.base64 !== "string" || a.base64.length > 14_000_000) falla("audio", "Audio en base64 (10 MB como mucho)");
-      oido = await gemini.transcribir(deBase64(a.base64), typeof a.mime === "string" ? a.mime : "audio/wav");
-      entrada = { texto: oido };
+      if (typeof a.base64 !== "string" || !a.base64 || a.base64.length > MAX_AUDIO_BASE64) falla("audio", "Audio en base64 (2 MB como mucho)");
+      const mime = typeof a.mime === "string" && /^audio\/[\w.+-]+(;.*)?$/.test(a.mime) ? a.mime : "audio/wav";
+      entrada = { audio: { mime, datos: deBase64(a.base64) } };
     } else if (Array.isArray(b.resultados)) {
-      entrada = { resultados: b.resultados.map((r: Cuerpo) => ({ id: String(r.id), resultado: r.resultado })) };
+      if (b.resultados.length > 30) falla("resultados", "Demasiados resultados");
+      entrada = { resultados: b.resultados.map((r: Cuerpo) => ({ id: String(r?.id), resultado: r?.resultado })) };
     } else if (typeof b.contexto === "string") {
-      entrada = { contexto: b.contexto };
+      entrada = { contexto: b.contexto.slice(0, 2000) };
     } else {
       entrada = { texto: texto(b, "texto", { max: 4000 })! };
     }
-    const r = await agente.turno(s, p, entrada);
-    await ctx.sesiones.guardar(s);
-    return c.json({ oido, ...r, audio: await conVoz(r.texto, s.canal === "texto" ? false : b.voz) });
+    entrada.interrumpido = b.interrumpido === true;
+    await sesionDe(c, p); // una conversación que ya no existe: 404 antes que nada
+    const usaModelo = !entrada.contexto || entrada.audio || entrada.texto || entrada.resultados;
+    if (usaModelo) {
+      if (!gemini.disponible) throw new SinClave();
+      await gastar();
+    }
+
+    const liberar = await turnoExclusivo(c.req.param("sesion_id")!);
+    let s: Sesion;
+    try {
+      s = await sesionDe(c, p);
+    } catch (e) {
+      liberar();
+      throw e;
+    }
+    const conAudio = s.canal !== "texto" && b.voz !== false && gemini.disponible;
+    // Si el turno falla a medias, la conversación vuelve a como estaba (nunca queda una pregunta sin su respuesta).
+    const copia = { historial: [...s.historial], pendiente: s.pendiente, contexto: [...s.contexto], memoria: structuredClone(s.memoria), fin: s.fin };
+    const deshacer = () => Object.assign(s, copia);
+    const terminarTurno = async () => {
+      await ctx.sesiones.guardar(s).catch((e) => console.error("No se guardó la conversación:", e));
+      await ctx.guardarEstado?.().catch((e) => console.error("No se guardó el estado:", e));
+      liberar();
+    };
+
+    if (b.stream !== true) {
+      try {
+        const r = await agente.turno(s, p, entrada);
+        return c.json({ ...r, audio: conAudio ? await conVoz(r.texto, b.voz) : undefined });
+      } catch (e) {
+        deshacer();
+        throw e;
+      } finally {
+        await terminarTurno();
+      }
+    }
+
+    // ---------- En directo (NDJSON) ----------
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+    const escritor = writable.getWriter();
+    const codificar = new TextEncoder();
+    const cancelar = new AbortController();
+    const enviar = (o: unknown) => {
+      if (cancelar.signal.aborted) return;
+      // Si la app se ha ido (la persona ha cortado a Noa), se deja de generar voz.
+      escritor.write(codificar.encode(JSON.stringify(o) + "\n")).catch(() => cancelar.abort());
+    };
+    const pref = preferenciasVoz(b.voz);
+    const locutor = conAudio ? new Locutor(gemini, vozDe(banco, pref), estiloDe(banco, pref), ctx.cacheVoz, enviar, cancelar.signal) : null;
+    c.req.raw.signal?.addEventListener?.("abort", () => cancelar.abort());
+
+    const trabajo = (async () => {
+      try {
+        const r = await agente.turno(s, p, entrada, (e) => {
+          enviar(e);
+          if (e.tipo === "texto") locutor?.decir(e.texto);
+        });
+        await locutor?.terminar();
+        enviar({ tipo: "fin", oido: r.oido, texto: r.texto, llamadas_cliente: r.llamadas_cliente, fin: r.fin });
+      } catch (e) {
+        deshacer();
+        const { status, detail } = describirError(e);
+        enviar({ tipo: "error", status, detail });
+      } finally {
+        await terminarTurno();
+        await escritor.close().catch(() => {});
+      }
+    })();
+    ctx.esperar?.(trabajo);
+    return new Response(readable, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store",
+                                               "X-Accel-Buffering": "no" } });
   });
 
   app.delete("/personas/:persona_id/noa/sesiones/:sesion_id", async (c) => {
-    await ctx.sesiones.borrar(c.req.param("sesion_id"));
+    const s = await ctx.sesiones.leer(c.req.param("sesion_id"));
+    if (s && s.persona_id === P(c).id) await ctx.sesiones.borrar(s.id);
     return c.json({ ok: true });
   });
 

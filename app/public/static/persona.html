@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>Willo · Javi</title>
-<link rel="stylesheet" href="/static/willo.css?v=11">
+<link rel="stylesheet" href="/static/willo.css?v=12">
 <link rel="manifest" href="/static/manifest-persona.webmanifest">
 <meta name="theme-color" content="#3E5A34">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -647,22 +648,36 @@ async function frasePorDefecto() {
 // Micro de Noa: se enciende y se apaga con un toque. Apagado, Noa no oye nada (útil con ruido o gente).
 function pintarMicro() {
   const apagado = !!estado.microApagado;
+  const modo = conv ? estado.modoNoa : "listening";
   $("p2-micro").classList.toggle("silencio", apagado);
-  if (apagado) $("p2-micro").classList.remove("activo");
+  $("p2-micro").classList.toggle("activo", !apagado && modo === "listening");
+  $("p2-micro").classList.toggle("pensando", !apagado && modo === "thinking");
+  $("p2-micro").classList.toggle("hablando", !apagado && modo === "speaking");
+  if (modo !== "listening") $("p2-micro").style.setProperty("--nivel", "0");
   $("p2-micro").setAttribute("aria-pressed", String(apagado));
   $("micro-flotante").classList.toggle("silencio", apagado);
   $("micro-flotante").setAttribute("aria-pressed", String(apagado));
   $("micro-flotante-texto").textContent = apagado ? "Micro apagado" : "Micro encendido";
   $("p2-micro-texto").textContent = apagado ? "Micro apagado. Toca el micro para hablar."
-                                            : "Noa te oye. Toca el micro para silenciarlo.";
+    : modo === "thinking" ? "Noa está pensando…"
+    : modo === "speaking" ? "Noa está hablando. Toca el micro o habla para cortarla."
+    : "Noa te oye. Toca el micro para silenciarlo.";
 }
 function ponerMicro(apagado) {
   estado.microApagado = apagado;
   try { conv?.setMicMuted?.(apagado); } catch (e) { console.warn("Micro:", e); }
   pintarMicro();
 }
-$("p2-micro").onclick = () => ponerMicro(!estado.microApagado);
-$("micro-flotante").onclick = () => ponerMicro(!estado.microApagado);
+// Un toque mientras Noa habla o piensa la corta (y la escucha); si no, enciende o apaga el micro.
+function tocarMicro() {
+  if (conv && !estado.microApagado && (estado.modoNoa === "speaking" || estado.modoNoa === "thinking")) {
+    conv.interrupt?.();
+    return;
+  }
+  ponerMicro(!estado.microApagado);
+}
+$("p2-micro").onclick = tocarMicro;
+$("micro-flotante").onclick = tocarMicro;
 pintarIconos($("micro-flotante"));
 // Solo sale en las pantallas donde se habla con Noa (decidir, documento, estafa), y solo mientras hay
 // conversación. En la 2 está el micro grande; en el inicio, el pago, la cámara y los ajustes no sale.
@@ -676,7 +691,7 @@ async function pararVoz() {
     const c = conv; conv = null;
     await Promise.race([c.endSession().catch(() => {}), new Promise(r => setTimeout(r, 1000))]);
   }
-  $("p2-micro").classList.remove("activo");
+  $("p2-micro").classList.remove("activo", "pensando", "hablando");
 }
 
 AL_ENTRAR["2"] = async () => {
@@ -688,8 +703,8 @@ AL_ENTRAR["2"] = async () => {
   estado.pensadas = [];   // conversación nueva: Noa empieza sin compras pensadas
   $("p2-oido").textContent = "…";
   estado.microApagado = false;   // cada conversación empieza con el micro abierto
+  estado.modoNoa = "thinking";   // mientras se conecta
   pintarMicro();
-  $("p2-micro").classList.add("activo");
   try {
     const Conversation = await sdkDeNoa();
     let nueva = null;
@@ -697,57 +712,32 @@ AL_ENTRAR["2"] = async () => {
       api: "/api", persona: P, voz: preferenciasVoz().voz,
       // Noa llama a la persona por su nombre.
       dynamicVariables: {nombre: "Javi"},
-      // Herramienta de Noa que corre en esta pantalla: así Noa y la pantalla usan
-      // las mismas cifras. Las cuentas las hace el backend, no la IA.
-      clientTools: {
-        // Memoria de la conversación: las compras que Javi ya ha consultado se mandan en "antes" y el
-        // backend las resta primero. sumar = false (lo decide Noa): "en vez de" lo anterior, no "además".
-        evaluar_compra: async ({importe, concepto, sumar}) => {
-          estado.pregunta = {texto: $("p2-oido").textContent, importe: Number(importe), concepto: concepto || "esto"};
-          if (sumar === false) estado.pensadas = [];
-          try {
-            estado.respuesta = await post("evaluar_compra", {importe: Number(importe), concepto: estado.pregunta.concepto,
-                                                             hucha: "mis_cosas", antes: estado.pensadas});
-          } catch (e) {
-            popup(e.message);   // también en pantalla
-            return JSON.stringify({error: true, texto_lectura_facil: e.message});   // Noa lo dice; no se apunta nada
-          }
-          estado.pensadas = [...estado.pensadas, {concepto: estado.pregunta.concepto, importe: Number(importe)}];
+      // Las cuentas (evaluar_compra), el escudo antiestafas (evaluar_pago) y las huchas nuevas (crear_hucha) las hace
+      // el servidor, con el mismo código que la API: la pantalla se entera por onHerramienta, sin otra vuelta de red.
+      onHerramienta: ({nombre, args, resultado}) => {
+        if (nombre === "evaluar_compra") {
+          if (resultado?.error) { popup(resultado.texto_lectura_facil || "No se ha podido calcular."); return; }
+          estado.pregunta = {texto: $("p2-oido").textContent, importe: Number(args.importe), concepto: args.concepto || "esto"};
+          if (args.sumar === false) estado.pensadas = [];
+          estado.pensadas = [...estado.pensadas, {concepto: estado.pregunta.concepto, importe: Number(args.importe)}];
+          estado.respuesta = resultado;
           estado.dichoNoa = null;
           estado.esperandoNoa = true;   // la próxima frase de Noa es la explicación de esta compra
-          return JSON.stringify(estado.respuesta);
-        },
-        // Javi pide una hucha nueva por voz ("créame una hucha para una bici de 120 euros").
-        // La crea el backend; Noa solo dice lo que devuelve. Las huchas se ven en el inicio.
-        crear_hucha: async ({nombre, importe}) => {
-          const n = Number(String(importe).replace(",", "."));
-          if (!nombre || !(n > 0)) return "Falta el nombre o cuánto dinero quiere juntar. Pregúntaselo.";
-          try {
-            const m = await post("metas", {nombre: String(nombre), importe: n});
-            return `Hucha creada: ${m.nombre}, para juntar ${euros(m.importe)}. Empieza con 0 €. Las verá en el inicio, en "Tus huchas".`;
-          } catch {
-            return "No he podido crear la hucha. Puede que ya tenga una con ese nombre. Díselo con calma.";
-          }
-        },
+        } else if (nombre === "evaluar_pago" && resultado?.nivel_riesgo && resultado.nivel_riesgo !== "bajo") {
+          // Las REGLAS FIJAS del servidor ven riesgo: se abre la pantalla 8 mientras Noa lo explica.
+          estado.bizum = {destinatario: args.destinatario || "esa persona", importe: Number(args.importe) || 0.01, contexto: args.contexto || ""};
+          if (args.telefono) estado.bizum.telefono = args.telefono;
+          estado.riesgo = resultado;
+          location.hash = "#8";
+        }
+      },
+      // Herramientas que solo puede hacer esta pantalla.
+      clientTools: {
         // Javi quiere que Noa lea un papel o un mensaje: cuando Noa termine de hablar,
         // se cierra la conversación y se abre la pantalla de la foto (5).
         abrir_camara: async () => {
           estado.irAFoto = true;
           return "La pantalla para hacer la foto se abre cuando termines de hablar.";
-        },
-        // Javi cuenta que alguien le pide dinero (Bizum…). Las REGLAS FIJAS del backend
-        // miden el riesgo. Si no es bajo, se abre la pantalla 8 mientras Noa lo explica.
-        evaluar_pago: async ({destinatario, importe, contexto, telefono}) => {
-          const b = {destinatario: destinatario || "esa persona", importe: Number(importe) || 0.01,
-                     contexto: contexto || ""};
-          if (telefono) b.telefono = telefono;
-          const r = await post("evaluar_riesgo", b);
-          if (r.nivel_riesgo !== "bajo") {
-            estado.bizum = b;
-            estado.riesgo = r;
-            location.hash = "#8";
-          }
-          return JSON.stringify(r);
         },
       },
       onMessage: m => {
@@ -767,8 +757,10 @@ AL_ENTRAR["2"] = async () => {
           AL_ENTRAR["3"]();
         }
       },
+      onLevel: nivel => { if (estado.modoNoa === "listening") $("p2-micro").style.setProperty("--nivel", nivel.toFixed(2)); },
       onModeChange: async ({mode}) => {
-        $("p2-micro").classList.toggle("activo", mode === "listening" && !estado.microApagado);
+        estado.modoNoa = mode;
+        pintarMicro();
         if (mode === "listening" && estado.irAFoto) {
           estado.irAFoto = false;
           await pararVoz();
@@ -786,14 +778,9 @@ AL_ENTRAR["2"] = async () => {
     // Si Javi pulsó Parar (o salió de la pantalla) mientras Noa se conectaba, se cierra ya.
     if (miSesion !== sesionVoz) { nueva.endSession().catch(() => {}); return; }
     conv = nueva;
+    pintarMicro();
     if (estado.microApagado) nueva.setMicMuted?.(true);   // lo apagó mientras se conectaba
-    // Noa no sabe quién hay en el círculo de apoyo: se lo contamos al empezar.
-    // Si no hay nadie, no debe ofrecer "hablar con tu persona de apoyo".
-    const circulo = await api("circulo").catch(() => []);
-    const apoyos = circulo.filter(m => m.nivel >= 1).map(m => `${m.nombre} (${m.relacion})`);
-    conv?.sendContextualUpdate(apoyos.length
-      ? `Círculo de apoyo de Javi: ${apoyos.join(", ")}.`
-      : "Javi no tiene ninguna persona de apoyo en Willo.");
+    // Noa ya sabe quién hay en su círculo de apoyo: va en sus instrucciones (servidor).
   } catch (e) {
     console.info("Modo demo: la voz no está conectada. Se usa la frase del guion.", e);
     // Para saber por qué falla en un móvil (sin consola): se enseña el motivo en pequeño.
@@ -870,11 +857,13 @@ function ajustesDeVoz() {
   return Object.keys(tts).length ? {tts} : null;
 }
 // El SDK de Noa (se carga la primera vez). Si la voz no está configurada en el servidor, falla y la demo sigue sin voz.
+// Se pregunta una sola vez si hay voz, y el SDK se empieza a bajar al abrir la app: al tocar "Hablar con Noa", ya está.
 let sdkNoa = null;
+const hayVoz = fetch("/api/voz").then(r => r.json()).then(v => !!v.disponible).catch(() => false);
+hayVoz.then(si => { if (si) sdkNoa ??= import("/sdk/noa.js?v=2").then(m => m.Conversation); });
 async function sdkDeNoa() {
-  const v = await fetch("/api/voz").then(r => r.json()).catch(() => ({}));
-  if (!v.disponible) throw new Error("voz no configurada");
-  sdkNoa ??= import("/sdk/noa.js?v=1").then(m => m.Conversation);
+  if (!(await hayVoz)) throw new Error("voz no configurada");
+  sdkNoa ??= import("/sdk/noa.js?v=2").then(m => m.Conversation);
   return sdkNoa;
 }
 // Abre la conversación con los ajustes de voz. Si no los admite, abre con la voz de siempre.
