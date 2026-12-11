@@ -147,7 +147,10 @@ let contador = 0;
 const idLlamada = () => `ll_${Date.now().toString(36)}_${(contador++).toString(36)}`;
 
 export class Agente {
-  constructor(private gemini: Gemini, private asistente: string, private muletillas: string[] = []) {}
+  constructor(private gemini: Gemini, private asistente: string, private muletillas: string[] = [],
+              /** Quién transcribe el audio. Por defecto Gemini; la API pone Scribe de ElevenLabs de reserva. */
+              private transcribir: (audio: Uint8Array, mime: string, palabras: string[]) => Promise<string> =
+                (a, m, p) => gemini.transcribir(a, m, p)) {}
 
   /**
    * Un turno. `alEvento` recibe cada cosa en cuanto pasa (para hablar antes de que acabe el turno).
@@ -189,7 +192,7 @@ export class Agente {
     // Audio: transcribir y razonar a la vez. Los eventos esperan a la transcripción, para salir en orden.
     const antes = { historial: s.historial, memoria: structuredClone(s.memoria), contexto: s.contexto, pendiente: s.pendiente, fin: s.fin };
     const { mime, datos } = entrada.audio;
-    const transcripcion = this.gemini.transcribir(datos, mime, vocabulario(p, s));
+    const transcripcion = this.transcribir(datos, mime, vocabulario(p, s));
     const mensaje: Contenido = { role: "user", parts: [...delante, { inlineData: { mimeType: mime, data: aBase64(datos) } }] };
     s.contexto = [];
     s.historial = [...s.historial, mensaje];

@@ -16,6 +16,7 @@ import { Estado } from "./nucleo/estado";
 import { fijarHoy } from "./nucleo/fecha";
 import type { Miembro, Persona } from "./nucleo/tipos";
 import type { Sesion } from "./noa/agente";
+import { ElevenLabs } from "./noa/elevenlabs";
 import { Gemini } from "./noa/gemini";
 import type { CacheVoz } from "./noa/locutor";
 
@@ -78,8 +79,14 @@ export class BancoDO extends DurableObject<Entorno> {
     const env = this.env as unknown as Record<string, string | undefined>;
     const limite = Number(this.env.WILLO_LIMITE_DIARIO_IA) || (banco.publico ? LIMITE_DIARIO_PUBLICO : 0);
 
+    const eleven = new ElevenLabs({ clave: this.env.ELEVENLABS_API_KEY, modelo: this.env.ELEVENLABS_TTS_MODEL, agente: this.env.ELEVENLABS_AGENT_ID });
+    // Las voces de ElevenLabs se pueden cambiar sin tocar el código (como en la demo de siempre).
+    const voces = { ...banco.voces, elevenlabs: { femenina: this.env.ELEVENLABS_VOICE_ID || banco.voces.elevenlabs.femenina,
+                                                  masculina: this.env.ELEVENLABS_VOICE_ID_MASCULINA || banco.voces.elevenlabs.masculina } };
+    const ordenVoz = (this.env.VOZ_MOTORES ?? "").split(",").map((x) => x.trim()).filter((x): x is "gemini" | "elevenlabs" => x === "gemini" || x === "elevenlabs");
+
     this.api = crearApi({
-      estado, banco, gemini, sesiones: this.almacenSesiones(), cacheVoz: this.cacheVoz(), permitirReset: banco.publico,
+      estado, banco: { ...banco, voces }, gemini, eleven, ordenVoz, sesiones: this.almacenSesiones(), cacheVoz: this.cacheVoz(), permitirReset: banco.publico,
       telefono: (id) => env[`WILLO_TELEFONO_${id.toUpperCase()}`],
       guardarEstado: () => this.guardar(),
       gastarIA: async () => this.gastarIA(limite),

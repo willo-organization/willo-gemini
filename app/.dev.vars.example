@@ -14,3 +14,10 @@ WILLO_TELEFONO_JAVI=
 # Solo para bancos que no son la demo (ver INTEGRACION.md)
 # WILLO_CLAVES_BANCOS={"mi-banco":"una-clave-larga-y-secreta"}
 # WILLO_SECRETO_TOKENS=otra-clave-larga-y-secreta
+
+# Opcional: ElevenLabs como otro motor de voz (y transcripción de reserva)
+# ELEVENLABS_API_KEY=
+# Orden de los motores de voz (por defecto gemini,elevenlabs)
+# VOZ_MOTORES=elevenlabs,gemini
+# Opcional: agente de ElevenLabs Agents (ver elevenlabs/noa_prompt.md)
+# ELEVENLABS_AGENT_ID=

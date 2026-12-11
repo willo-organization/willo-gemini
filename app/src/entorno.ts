@@ -17,6 +17,16 @@ export interface Entorno {
   GEMINI_API_BASE?: string;
   /** Usos de la IA al día por banco. Por defecto 4000 en la demo pública y sin tope en los demás. */
   WILLO_LIMITE_DIARIO_IA?: string;
+  /** Secreto opcional: clave de ElevenLabs. Con ella, ElevenLabs es otro motor de voz (y transcribe de reserva). */
+  ELEVENLABS_API_KEY?: string;
+  /** Opcional: agente de ElevenLabs Agents, para los bancos que lo quieran usar con las herramientas de Willo. */
+  ELEVENLABS_AGENT_ID?: string;
+  /** Opcional: voces y modelo de ElevenLabs (por defecto, las de la demo y eleven_flash_v2_5). */
+  ELEVENLABS_VOICE_ID?: string;
+  ELEVENLABS_VOICE_ID_MASCULINA?: string;
+  ELEVENLABS_TTS_MODEL?: string;
+  /** Opcional: orden de los motores de voz, por ejemplo "elevenlabs,gemini". Por defecto, el del banco. */
+  VOZ_MOTORES?: string;
   /** Fecha fija de la demo (AAAA-MM-DD). */
   WILLO_HOY?: string;
   /** Secreto: {"banco-x": "clave"} para los bancos que no son la demo. */
