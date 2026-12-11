@@ -16,6 +16,10 @@
   "durable_objects": { "bindings": [{ "name": "BANCOS", "class_name": "BancoDO" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BancoDO"] }],
 
+  // Límite de IA por persona (IP, o persona del token) y minuto: la demo es pública y cada llamada a Gemini cuesta.
+  // Un turno de voz son unas 2 peticiones; 40 al minuto da para hablar con calma sin que nadie lo exprima.
+  "ratelimits": [{ "name": "LIMITE_IA", "namespace_id": "1001", "simple": { "limit": 40, "period": 60 } }],
+
   // La app de Willo en el dominio del proyecto. Cloudflare crea el DNS y el certificado al publicar.
   "routes": [{ "pattern": "app.willo.es", "custom_domain": true }],
 

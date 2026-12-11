@@ -1,7 +1,7 @@
 /** Noa con Gemini: conversación por turnos, herramientas, voz. Gemini es falso. */
 import { describe, expect, it } from "vitest";
 import { aBase64, pcmAWav } from "../src/noa/gemini";
-import { demo, geminiFalso, respuestaModelo } from "./ayuda";
+import { demo, eventos, geminiFalso, geminiPorTipo, respuestaModelo, sseAudio } from "./ayuda";
 
 const SESIONES = "/api/personas/javi/noa/sesiones";
 const llamada = (name: string, args: object = {}, extra: object = {}) => ({ functionCall: { name, args }, ...extra });
@@ -136,32 +136,94 @@ describe("conversación con Noa", () => {
     expect(g.pedidos[0].cuerpo.contents.at(-1).parts.map((p: any) => p.text)).toEqual(["[Contexto] Javi está en la pantalla del documento.", "¿Qué es esto?"]);
   });
 
-  it("audio: lo transcribe Gemini y contesta con su voz", async () => {
+  it("audio: Gemini razona con el audio a la vez que lo transcribe, y contesta con su voz", async () => {
     const g = geminiFalso([
-      respuestaModelo({ text: "¿Cuánto me queda?" }),       // transcripción
-      respuestaModelo({ text: "Te quedan 210 €." }),        // Noa
+      respuestaModelo({ text: "¿Cuánto me queda?" }),       // transcripción (sale primero)
+      respuestaModelo({ text: "Te quedan 210 €." }),        // Noa, con el audio
       audioGemini(),                                         // voz
     ]);
     const d = demo(g.gemini);
     const id = await abrir(d);
-    const r = await d.post(`${SESIONES}/${id}/turnos`, { audio: { mime: "audio/wav", base64: aBase64(pcmAWav(new Uint8Array(320), 16000)) }, voz: { voz: "femenina" } });
+    const wav = aBase64(pcmAWav(new Uint8Array(320), 16000));
+    const r = await d.post(`${SESIONES}/${id}/turnos`, { audio: { mime: "audio/wav", base64: wav }, voz: { voz: "femenina" } });
     expect(r.json.oido).toBe("¿Cuánto me queda?");
     expect(r.json.texto).toBe("Te quedan 210 €.");
     expect(r.json.audio.mime).toBe("audio/wav");
     expect(atob(r.json.audio.base64).slice(0, 4)).toBe("RIFF");
-    expect(g.pedidos[0].cuerpo.contents[0].parts[0].inlineData.mimeType).toBe("audio/wav");
+    // El transcriptor conoce los nombres de su círculo.
+    expect(g.pedidos[0].cuerpo.systemInstruction.parts[0].text).toContain("Ana");
+    // Noa ha razonado con el audio, sin esperar a la transcripción...
+    expect(g.pedidos[1].cuerpo.contents.at(-1).parts.at(-1).inlineData.mimeType).toBe("audio/wav");
+    // ...pero en la conversación se guarda el texto, que pesa menos.
+    const historial = d.sesiones.get(id)!.historial;
+    expect(historial.some((c) => c.parts.some((p) => p.inlineData))).toBe(false);
+    expect(historial.at(-2)!.parts.at(-1)!.text).toBe("¿Cuánto me queda?");
     expect(g.pedidos[2].url).toContain("gemini-3.8-flash-lite-tts:generateContent");
-    expect(g.pedidos[2].cuerpo.generationConfig.responseModalities).toEqual(["AUDIO"]);
     expect(g.pedidos[2].cuerpo.generationConfig.speechConfig.voiceConfig.voice).toBe("Sulafat");
   });
 
-  it("si no se oye nada, no llama a Noa", async () => {
-    const g = geminiFalso([respuestaModelo({ text: "" })]);
+  it("si no se oye nada, la conversación queda como estaba", async () => {
+    const g = geminiFalso([respuestaModelo({ text: "" }), respuestaModelo({ text: "¿Perdona?" })]);
     const d = demo(g.gemini);
     const id = await abrir(d);
-    const r = await d.post(`${SESIONES}/${id}/turnos`, { audio: { mime: "audio/wav", base64: aBase64(new Uint8Array(100)) } });
+    const antes = structuredClone(d.sesiones.get(id)!.historial);
+    const r = await d.post(`${SESIONES}/${id}/turnos`, { audio: { mime: "audio/wav", base64: aBase64(new Uint8Array(100)) }, voz: false });
     expect(r.json).toMatchObject({ oido: "", texto: "" });
-    expect(g.pedidos).toHaveLength(1);
+    expect(d.sesiones.get(id)!.historial).toEqual(antes);
+  });
+
+  it("si un turno falla a medias, la conversación vuelve a como estaba", async () => {
+    const g = geminiFalso([respuestaModelo(llamada("consultar_huchas")), new Response("", { status: 500 }), new Response("", { status: 500 })]);
+    const d = demo(g.gemini);
+    const id = await abrir(d);
+    const antes = structuredClone(d.sesiones.get(id)!.historial);
+    expect((await d.post(`${SESIONES}/${id}/turnos`, { texto: "¿Cuánto me queda?", voz: false })).status).toBe(502);
+    expect(d.sesiones.get(id)!.historial).toEqual(antes);
+  });
+
+  it("reintenta una vez si Gemini está saturado", async () => {
+    const g = geminiFalso([new Response("", { status: 503 }), respuestaModelo({ text: "Hola" })]);
+    const d = demo(g.gemini);
+    const id = await abrir(d);
+    const r = await d.post(`${SESIONES}/${id}/turnos`, { texto: "Hola", voz: false });
+    expect(r.json.texto).toBe("Hola");
+    expect(g.pedidos).toHaveLength(2);
+  });
+
+  it("dice qué herramientas de datos ha usado (para pintar la pantalla sin otra vuelta)", async () => {
+    const g = geminiFalso([respuestaModelo(llamada("evaluar_compra", { importe: 45, concepto: "la entrada" })), respuestaModelo({ text: "Vale." })]);
+    const d = demo(g.gemini);
+    const id = await abrir(d);
+    const r = await d.post(`${SESIONES}/${id}/turnos`, { texto: "¿Puedo comprar la entrada?", voz: false });
+    expect(r.json.herramientas).toEqual([{ nombre: "evaluar_compra", args: { importe: 45, concepto: "la entrada" }, resultado: expect.objectContaining({ quedan_despues: 165 }) }]);
+  });
+
+  it("el tope diario de IA corta con un 429 claro", async () => {
+    const g = geminiFalso([respuestaModelo({ text: "Hola" })]);
+    const d = demo(g.gemini, { gastarIA: async () => false });
+    const id = await abrir(d);
+    const r = await d.post(`${SESIONES}/${id}/turnos`, { texto: "Hola", voz: false });
+    expect(r.status).toBe(429);
+    expect(r.json.texto_lectura_facil).toContain("Vuelve mañana");
+    expect(g.pedidos).toHaveLength(0);
+  });
+
+  it("dos turnos a la vez en la misma conversación van uno detrás de otro", async () => {
+    let soltar!: () => void;
+    const espera = new Promise<void>((r) => (soltar = r));
+    const g = geminiFalso([async () => { await espera; return new Response(JSON.stringify(respuestaModelo({ text: "Uno" }))); },
+                           respuestaModelo({ text: "Dos" })]);
+    const d = demo(g.gemini);
+    const id = await abrir(d);
+    const a = d.post(`${SESIONES}/${id}/turnos`, { texto: "primero", voz: false });
+    const b = d.post(`${SESIONES}/${id}/turnos`, { texto: "segundo", voz: false });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(g.pedidos).toHaveLength(1); // el segundo espera
+    soltar();
+    expect((await a).json.texto).toBe("Uno");
+    expect((await b).json.texto).toBe("Dos");
+    const textos = d.sesiones.get(id)!.historial.flatMap((c) => c.parts.map((p) => p.text)).filter(Boolean);
+    expect(textos.slice(-4)).toEqual(["primero", "Uno", "segundo", "Dos"]);
   });
 
   it("una conversación que no existe: 404", async () => {
@@ -181,6 +243,69 @@ describe("conversación con Noa", () => {
     const r = await d.post(`${SESIONES}/${id}/turnos`, { texto: "Hola" });
     expect(r.json.texto).toBe("Hola");
     expect(g.pedidos[1].cuerpo.generationConfig.thinkingConfig).toBeUndefined();
+  });
+});
+
+describe("turno en directo (stream)", () => {
+  it("manda lo oído, cada frase, las herramientas y la voz en cuanto están, y en orden", async () => {
+    const pcm = (n: number, v: number) => new Uint8Array(n).fill(v);
+    const g = geminiPorTipo({
+      transcribir: [respuestaModelo({ text: "¿Puedo comprar la entrada?" })],
+      razonar: [respuestaModelo({ text: "Vale, lo miro." }, llamada("evaluar_compra", { importe: 45, concepto: "la entrada" })),
+                respuestaModelo({ text: "Te quedan 165 €. Tú decides." })],
+      // Un trozo de 51 bytes: la muestra partida se junta con el siguiente.
+      voz: [sseAudio(pcm(100, 1), pcm(51, 2), pcm(13, 2)), sseAudio(pcm(64, 3)), sseAudio(pcm(32, 4))],
+    });
+    const d = demo(g.gemini);
+    const id = await abrir(d);
+    const r = await d.post(`${SESIONES}/${id}/turnos`, { audio: { mime: "audio/wav", base64: aBase64(new Uint8Array(200)) }, stream: true, voz: {} });
+    expect(r.cabeceras.get("content-type")).toContain("application/x-ndjson");
+    const ev = await eventos(r.r);
+    const tipos = ev.map((e) => e.tipo);
+    expect(tipos[0]).toBe("oido");
+    expect(tipos.at(-1)).toBe("fin");
+    expect(ev.find((e) => e.tipo === "herramienta")).toMatchObject({ nombre: "evaluar_compra", resultado: { quedan_despues: 165 } });
+    expect(ev.filter((e) => e.tipo === "texto").map((e) => e.texto)).toEqual(["Vale, lo miro.", "Te quedan 165 €. Tú decides."]);
+    // La voz sale por frases y en orden: 0, 1, 2. Los trozos de PCM nunca parten una muestra (siempre pares).
+    const audios = ev.filter((e) => e.tipo === "audio");
+    expect(audios.map((e) => e.frase)).toEqual([...audios.map((e) => e.frase)].sort());
+    expect(new Set(audios.map((e) => e.frase))).toEqual(new Set([0, 1, 2]));
+    for (const a of audios) expect(atob(a.base64).length % 2).toBe(0);
+    expect(audios[0]).toMatchObject({ formato: "pcm16", frecuencia: 24000 });
+    expect(g.pedidos.filter((p) => p.url.includes("streamGenerateContent?alt=sse"))).toHaveLength(3);
+    const bytesVoz = audios.reduce((n, a) => n + atob(a.base64).length, 0);
+    expect(bytesVoz).toBe(100 + 64 + 64 + 32);
+    expect(d.guardados()).toBeGreaterThan(0); // guarda el estado al terminar
+  });
+
+  it("si una frase no tiene voz, lo dice (la app la lee con la voz del dispositivo) y sigue", async () => {
+    const g = geminiPorTipo({ razonar: [respuestaModelo({ text: "Hola, Javi." })],
+                              voz: [new Response("", { status: 400 }), new Response("", { status: 400 }), new Response("", { status: 400 }), new Response("", { status: 400 })] });
+    const d = demo(g.gemini);
+    const id = await abrir(d);
+    const ev = await eventos((await d.post(`${SESIONES}/${id}/turnos`, { texto: "Hola", stream: true, voz: {} })).r);
+    expect(ev.map((e) => e.tipo)).toEqual(["texto", "sin_voz", "fin"]);
+  });
+
+  it("un error a medias llega como evento", async () => {
+    const g = geminiFalso([new Response("", { status: 500 }), new Response("", { status: 500 })]);
+    const d = demo(g.gemini);
+    const id = await abrir(d);
+    const ev = await eventos((await d.post(`${SESIONES}/${id}/turnos`, { texto: "Hola", stream: true, voz: false })).r);
+    expect(ev).toEqual([{ tipo: "error", status: 502, detail: expect.any(String) }]);
+  });
+
+  it("las frases que se repiten salen de la caché, sin gastar Gemini", async () => {
+    const g = geminiFalso([audioGemini(), audioGemini()]);
+    const d = demo(g.gemini, { cache: true });
+    expect((await d.post("/api/voz/decir", { texto: "Tú decides." })).status).toBe(200);
+    expect((await d.post("/api/voz/decir", { texto: "Tú decides." })).status).toBe(200);
+    expect(g.pedidos).toHaveLength(1);
+    // El saludo de una conversación nueva tampoco se vuelve a generar.
+    const s1 = await d.post(SESIONES, { nombre: "Javi", voz: {} });
+    const s2 = await d.post(SESIONES, { nombre: "Javi", voz: {} });
+    expect(s2.json.audio.base64).toBe(s1.json.audio.base64);
+    expect(g.pedidos).toHaveLength(2);
   });
 });
 

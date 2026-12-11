@@ -9,7 +9,8 @@
     "check": "node scripts/empaquetar-archivos.mjs && tsc --noEmit",
     "types": "wrangler types",
     "cifras": "tsx scripts/cifras-lectura-facil.ts",
-    "archivos": "node scripts/empaquetar-archivos.mjs"
+    "archivos": "node scripts/empaquetar-archivos.mjs",
+    "pretest": "node scripts/empaquetar-archivos.mjs"
   },
   "dependencies": {
     "hono": "^4.13.0",

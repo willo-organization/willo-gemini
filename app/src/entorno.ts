@@ -1,6 +1,8 @@
 /** Variables y secretos del Worker (ver wrangler.jsonc y README). */
 export interface Entorno {
   BANCOS: DurableObjectNamespace;
+  /** Límite de peticiones de IA por persona (IP) y minuto. Ver "ratelimits" en wrangler.jsonc. */
+  LIMITE_IA?: RateLimit;
   /** Secreto: clave de la API de Gemini (Google AI Studio). Sin ella, la demo funciona sin voz ni IA. */
   GEMINI_API_KEY?: string;
   /** Modelo que razona, transcribe y lee fotos. Por defecto, el más barato: gemini-3.1-flash-lite. */
@@ -11,6 +13,8 @@ export interface Entorno {
   GEMINI_MODELO_DOCUMENTOS?: string;
   /** Opcional: otra dirección para la API de Gemini (proxy o Gemini simulado en pruebas). */
   GEMINI_API_BASE?: string;
+  /** Usos de la IA al día por banco. Por defecto 4000 en la demo pública y sin tope en los demás. */
+  WILLO_LIMITE_DIARIO_IA?: string;
   /** Fecha fija de la demo (AAAA-MM-DD). */
   WILLO_HOY?: string;
   /** Secreto: {"banco-x": "clave"} para los bancos que no son la demo. */

@@ -14,6 +14,9 @@ export const MODELO_POR_DEFECTO = "gemini-3.1-flash-lite";
 export const MODELO_VOZ_POR_DEFECTO = "gemini-3.8-flash-lite-tts";
 const API = "https://generativelanguage.googleapis.com/v1beta/models";
 
+/** Cuánto se espera a Gemini antes de darlo por perdido. Mejor un error rápido que una Noa colgada. */
+const ESPERA_MS = { razonar: 15_000, transcribir: 12_000, foto: 25_000, voz: 20_000 };
+
 export interface ConfigGemini {
   clave?: string;
   modelo?: string;
@@ -109,6 +112,20 @@ export function esquemaGemini(s: unknown): unknown {
 
 // ---------- Llamada a la API ----------
 
+/** Errores que merece la pena reintentar una vez: Gemini saturado o un fallo de red. */
+const REINTENTABLE = new Set([0, 408, 429, 500, 502, 503, 504]);
+
+/**
+ * Qué forma de la petición acepta cada modelo (la nueva o la clásica). Se aprende la primera vez
+ * que Gemini responde 400 a la nueva: a partir de ahí se va directa a la buena, sin una petición fallida.
+ */
+const formaQueVale = new Map<string, "preferida" | "alternativa">();
+
+/** Para los tests: olvida lo aprendido sobre qué forma acepta cada modelo. */
+export const olvidarFormas = () => formaQueVale.clear();
+
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export class Gemini {
   constructor(private cfg: ConfigGemini) {}
 
@@ -120,40 +137,67 @@ export class Gemini {
     return this.cfg.modelo || MODELO_POR_DEFECTO;
   }
 
-  private async llamar(modelo: string, cuerpo: Record<string, unknown>): Promise<any> {
+  get modeloVoz(): string {
+    return this.cfg.modeloVoz || MODELO_VOZ_POR_DEFECTO;
+  }
+
+  private url(modelo: string, metodo: "generateContent" | "streamGenerateContent") {
+    const base = (this.cfg.base || API).replace(/\/$/, "");
+    return `${base}/${encodeURIComponent(modelo)}:${metodo}${metodo === "streamGenerateContent" ? "?alt=sse" : ""}`;
+  }
+
+  /** Una petición a Gemini con tiempo máximo. Reintenta una vez si Gemini está saturado o falla la red. */
+  private async pedir(modelo: string, cuerpo: Record<string, unknown>, ms: number, metodo: "generateContent" | "streamGenerateContent" = "generateContent", externa?: AbortSignal): Promise<Response> {
     if (!this.cfg.clave) throw new SinClave();
     const f = this.cfg.fetch ?? fetch;
-    let r: Response;
-    try {
-      r = await f(`${(this.cfg.base || API).replace(/\/$/, "")}/${encodeURIComponent(modelo)}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": this.cfg.clave },
-        body: JSON.stringify(cuerpo),
-      });
-    } catch (e) {
-      throw new ErrorGemini(0, `Sin conexión con Gemini: ${(e as Error).message}`);
+    const texto = JSON.stringify(cuerpo);
+    for (let intento = 0; ; intento++) {
+      const senal = externa ? AbortSignal.any([externa, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
+      let r: Response | undefined;
+      let fallo: ErrorGemini;
+      try {
+        r = await f(this.url(modelo, metodo), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": this.cfg.clave },
+          body: texto,
+          signal: senal,
+        });
+        if (r.ok) return r;
+        const detalle = (await r.text().catch(() => "")).slice(0, 300);
+        fallo = new ErrorGemini(r.status, `Gemini respondió ${r.status}: ${detalle}`);
+      } catch (e) {
+        if (externa?.aborted) throw e;
+        const nombre = (e as Error).name;
+        fallo = new ErrorGemini(nombre === "TimeoutError" ? 408 : 0, `Sin respuesta de Gemini: ${(e as Error).message}`);
+      }
+      if (intento > 0 || !REINTENTABLE.has(fallo.status)) throw fallo;
+      await esperar(250 + Math.random() * 400);
     }
-    if (!r.ok) {
-      const detalle = (await r.text().catch(() => "")).slice(0, 300);
-      throw new ErrorGemini(r.status, `Gemini respondió ${r.status}: ${detalle}`);
-    }
-    return r.json();
+  }
+
+  private async llamar(modelo: string, cuerpo: Record<string, unknown>, ms: number): Promise<any> {
+    return (await this.pedir(modelo, cuerpo, ms)).json();
   }
 
   /**
-   * Prueba con la configuración preferida y, si Gemini dice que algún campo no vale (400),
-   * otra vez con la alternativa. Así un cambio de nombres en la API no deja a Noa sin voz.
+   * Prueba con la forma preferida de la petición y, si Gemini dice que algún campo no vale (400),
+   * con la alternativa. Así un cambio de nombres en la API no deja a Noa sin voz ni sin respuesta.
    */
-  private async conAlternativa(modelo: string, preferido: Record<string, unknown>, alternativa: Record<string, unknown>) {
+  private async conAlternativa<T>(clave: string, preferido: () => Promise<T>, alternativa: () => Promise<T>): Promise<T> {
+    if (formaQueVale.get(clave) === "alternativa") return alternativa();
     try {
-      return await this.llamar(modelo, preferido);
+      const r = await preferido();
+      formaQueVale.set(clave, "preferida");
+      return r;
     } catch (e) {
-      if (e instanceof ErrorGemini && e.status === 400) return this.llamar(modelo, alternativa);
-      throw e;
+      if (!(e instanceof ErrorGemini) || e.status !== 400 || formaQueVale.get(clave) === "preferida") throw e;
+      const r = await alternativa();
+      formaQueVale.set(clave, "alternativa");
+      return r;
     }
   }
 
-  /** Un turno del modelo con herramientas. Devuelve el contenido del modelo tal cual (con sus firmas de pensamiento). */
+  /** Un paso del modelo con herramientas. Devuelve el contenido del modelo tal cual (con sus firmas de pensamiento). */
   async razonar(sistema: string, historial: Contenido[], herramientas: DeclaracionHerramienta[]): Promise<Contenido> {
     const cuerpo: Record<string, unknown> = {
       systemInstruction: { parts: [{ text: sistema }] },
@@ -164,22 +208,36 @@ export class Gemini {
       cuerpo.tools = [{ functionDeclarations: herramientas.map((h) => ({ ...h, parameters: h.parameters ? esquemaGemini(h.parameters) : undefined })) }];
       cuerpo.toolConfig = { functionCallingConfig: { mode: "AUTO" } };
     }
-    // Pensar poco: Noa tiene que contestar rápido y las cuentas las hacen las herramientas.
+    // Pensar lo mínimo: Noa tiene que contestar rápido y las cuentas las hacen las herramientas.
     const rapido = { ...cuerpo, generationConfig: { ...(cuerpo.generationConfig as object), thinkingConfig: { thinkingLevel: "minimal" } } };
-    const r = await this.conAlternativa(this.modelo, rapido, cuerpo);
+    const r = await this.conAlternativa(`razonar:${this.modelo}`, () => this.llamar(this.modelo, rapido, ESPERA_MS.razonar),
+                                        () => this.llamar(this.modelo, cuerpo, ESPERA_MS.razonar));
     const contenido = r?.candidates?.[0]?.content as Contenido | undefined;
     if (!contenido?.parts?.length) return { role: "model", parts: [{ text: "" }] };
     return { role: "model", parts: contenido.parts };
   }
 
-  /** Audio de la persona -> texto, tal cual lo dice. Vacío si no se entiende nada. */
-  async transcribir(audio: Uint8Array, mime: string, idioma = "español"): Promise<string> {
+  /**
+   * Audio de la persona -> texto, tal cual lo dice. Vacío si no se entiende nada.
+   * `palabras`: nombres y palabras que puede decir (su círculo, sus huchas): se oyen mejor.
+   */
+  async transcribir(audio: Uint8Array, mime: string, palabras: string[] = [], idioma = "español"): Promise<string> {
+    const pistas = palabras.length ? ` Puede nombrar: ${palabras.slice(0, 40).join(", ")}.` : "";
     const r = await this.llamar(this.modelo, {
-      systemInstruction: { parts: [{ text: `Transcribes audio en ${idioma} de España. Escribe exactamente lo que dice la persona, con puntuación normal y las cifras con números (45 euros). No añadas nada más. Si no se oye a nadie hablar, responde con un texto vacío.` }] },
+      systemInstruction: { parts: [{ text: `Transcribes audio en ${idioma} de España. Escribe exactamente lo que dice la persona, con puntuación normal y las cifras con números (45 euros). No añadas nada más.${pistas} Si no se oye a nadie hablar, o solo hay ruido, responde con un texto vacío.` }] },
       contents: [{ role: "user", parts: [{ inlineData: { mimeType: mime, data: aBase64(audio) } }, { text: "Transcribe este audio." }] }],
-      generationConfig: { temperature: 0, maxOutputTokens: 400 },
+      generationConfig: { temperature: 0, maxOutputTokens: 400, thinkingConfig: { thinkingLevel: "minimal" } },
+    }, ESPERA_MS.transcribir).catch((e) => {
+      // Si el modelo no admite el modo de pensar, sin él.
+      if (e instanceof ErrorGemini && e.status === 400)
+        return this.llamar(this.modelo, {
+          systemInstruction: { parts: [{ text: `Transcribes audio en ${idioma} de España. Escribe exactamente lo que dice la persona, con las cifras con números. No añadas nada más.${pistas} Si no se oye a nadie hablar, responde con un texto vacío.` }] },
+          contents: [{ role: "user", parts: [{ inlineData: { mimeType: mime, data: aBase64(audio) } }, { text: "Transcribe este audio." }] }],
+          generationConfig: { temperature: 0, maxOutputTokens: 400 },
+        }, ESPERA_MS.transcribir);
+      throw e;
     });
-    return textoDe(r).trim();
+    return limpiarTranscripcion(textoDe(r));
   }
 
   /** Foto de un documento -> JSON según el esquema. */
@@ -188,7 +246,7 @@ export class Gemini {
       systemInstruction: { parts: [{ text: instrucciones }] },
       contents: [{ role: "user", parts: [{ inlineData: { mimeType: mime, data: aBase64(imagen) } }, { text: "Lee este documento." }] }],
       generationConfig: { temperature: 0, maxOutputTokens: 1024, responseMimeType: "application/json", responseSchema: esquema },
-    });
+    }, ESPERA_MS.foto);
     const t = textoDe(r).replace(/^```(?:json)?\s*|\s*```$/g, "");
     try {
       return JSON.parse(t);
@@ -197,32 +255,91 @@ export class Gemini {
     }
   }
 
+  /** Cuerpos de la petición de voz: la forma nueva (estilo y voiceConfig.voice) y la clásica (prebuiltVoiceConfig). */
+  private cuerposVoz(texto: string, voz: string, estilo: string, extra: Record<string, unknown> = {}) {
+    return {
+      nuevo: {
+        contents: [{ role: "user", parts: [{ text: texto, speech_metadata: { style: estilo } }] }],
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice: voz } }, ...extra },
+      },
+      clasico: {
+        contents: [{ role: "user", parts: [{ text: texto }] }],
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } }, ...extra },
+      },
+    };
+  }
+
   /**
-   * Texto -> voz de Noa.
+   * Texto -> voz de Noa, de una vez.
    * formato "wav": WAV de 24 kHz (navegador y apps). "mulaw": 8 kHz mu-law (llamadas de teléfono).
    */
   async hablar(texto: string, voz: string, estilo: string, formato: "wav" | "mulaw" = "wav"): Promise<{ audio: Uint8Array; mime: string }> {
-    const modelo = this.cfg.modeloVoz || MODELO_VOZ_POR_DEFECTO;
-    const formatoGemini = formato === "mulaw" ? { responseFormat: { audio: { mimeType: "AUDIO_MULAW" } } } : {};
-    // Forma nueva (estilo en speech_metadata y voiceConfig.voice) y, si no vale, la clásica (prebuiltVoiceConfig).
-    const nuevo = {
-      contents: [{ role: "user", parts: [{ text: texto, speech_metadata: { style: estilo } }] }],
-      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice: voz } }, ...formatoGemini },
-    };
-    const clasico = {
-      contents: [{ role: "user", parts: [{ text: texto }] }],
-      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } }, ...formatoGemini },
-    };
-    const r = await this.conAlternativa(modelo, nuevo, clasico);
+    const extra = formato === "mulaw" ? { responseFormat: { audio: { mimeType: "AUDIO_MULAW" } } } : {};
+    const { nuevo, clasico } = this.cuerposVoz(texto, voz, estilo, extra);
+    const r = await this.conAlternativa(`voz:${this.modeloVoz}`, () => this.llamar(this.modeloVoz, nuevo, ESPERA_MS.voz),
+                                        () => this.llamar(this.modeloVoz, clasico, ESPERA_MS.voz));
     const datos = (r?.candidates?.[0]?.content?.parts ?? []).find((p: Parte) => p.inlineData)?.inlineData;
     if (!datos?.data) throw new ErrorGemini(502, "Gemini no ha devuelto audio");
     const bytes = deBase64(datos.data);
     const mime = String(datos.mimeType || "").toLowerCase();
     if (formato === "mulaw") return { audio: bytes, mime: "audio/basic" };
-    if (mime.includes("wav") || (bytes[0] === 0x52 && bytes[1] === 0x49)) return { audio: bytes, mime: "audio/wav" }; // ya trae cabecera RIFF
-    const muestras = Number(/rate=(\d+)/.exec(mime)?.[1] ?? 24000);
-    return { audio: pcmAWav(bytes, muestras), mime: "audio/wav" };
+    if (esWav(bytes)) return { audio: bytes, mime: "audio/wav" }; // ya trae cabecera RIFF
+    return { audio: pcmAWav(bytes, frecuenciaDe(mime)), mime: "audio/wav" };
   }
+
+  /**
+   * Texto -> voz de Noa en streaming: va dando trozos de PCM (16 bits, mono) según los genera Gemini.
+   * Así la persona empieza a oír a Noa mucho antes de que esté hecha la frase entera.
+   */
+  async *hablarEnDirecto(texto: string, voz: string, estilo: string, cancelar?: AbortSignal): AsyncGenerator<{ pcm: Uint8Array; frecuencia: number }> {
+    const { nuevo, clasico } = this.cuerposVoz(texto, voz, estilo);
+    const r = await this.conAlternativa(`voz-directo:${this.modeloVoz}`,
+      () => this.pedir(this.modeloVoz, nuevo, ESPERA_MS.voz, "streamGenerateContent", cancelar),
+      () => this.pedir(this.modeloVoz, clasico, ESPERA_MS.voz, "streamGenerateContent", cancelar));
+    let resto: Uint8Array | null = null; // un byte suelto entre trozos (las muestras son de 2 bytes)
+    let primero = true;
+    for await (const evento of eventosSse(r.body!)) {
+      for (const p of (evento?.candidates?.[0]?.content?.parts ?? []) as Parte[]) {
+        if (!p.inlineData?.data) continue;
+        let bytes = deBase64(p.inlineData.data);
+        const frecuencia = frecuenciaDe(String(p.inlineData.mimeType || ""));
+        if (primero && esWav(bytes)) bytes = bytes.subarray(44); // por si viene con cabecera
+        primero = false;
+        if (resto) { const unido = new Uint8Array(resto.length + bytes.length); unido.set(resto); unido.set(bytes, resto.length); bytes = unido; resto = null; }
+        if (bytes.length % 2) { resto = bytes.slice(-1); bytes = bytes.subarray(0, bytes.length - 1); }
+        if (bytes.length) yield { pcm: bytes, frecuencia };
+      }
+    }
+  }
+}
+
+const esWav = (b: Uint8Array) => b.length > 44 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46;
+const frecuenciaDe = (mime: string) => Number(/rate=(\d+)/.exec(mime)?.[1] ?? 24000);
+
+/** Lee un flujo SSE ("data: {...}") y da cada evento ya convertido de JSON. */
+async function* eventosSse(cuerpo: ReadableStream<Uint8Array>): AsyncGenerator<any> {
+  const lector = cuerpo.pipeThrough(new TextDecoderStream()).getReader();
+  let pendiente = "";
+  while (true) {
+    const { value, done } = await lector.read();
+    if (value) pendiente += value;
+    let fin: number;
+    while ((fin = pendiente.search(/\r?\n\r?\n/)) >= 0) {
+      const bloque = pendiente.slice(0, fin);
+      pendiente = pendiente.slice(fin).replace(/^\r?\n\r?\n/, "");
+      const datos = bloque.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("\n");
+      if (datos && datos !== "[DONE]") {
+        try { yield JSON.parse(datos); } catch { /* evento roto: se salta */ }
+      }
+    }
+    if (done) break;
+  }
+}
+
+/** Lo que devuelve el transcriptor cuando no hay nada que transcribir no es una frase de la persona. */
+function limpiarTranscripcion(t: string): string {
+  const limpio = t.trim().replace(/^["«“]|["»”]$/g, "").trim();
+  return /^(\(|\[)?(silencio|ruido|inaudible|sin audio|no se oye|\.\.\.|…)(\)|\])?\.?$/i.test(limpio) ? "" : limpio;
 }
 
 export function textoDe(respuesta: any): string {

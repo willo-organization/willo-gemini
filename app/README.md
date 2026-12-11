@@ -48,12 +48,21 @@ Durable Object del banco (src/banco-do.ts)  ← datos de sus personas y conversa
 
 ### Cómo habla Noa
 
-1. El SDK escucha el micro y detecta cuándo la persona deja de hablar. Manda la frase en WAV (16 kHz).
-2. Gemini la transcribe (`oido`).
-3. Gemini (Flash-Lite, pensando lo mínimo para ir rápido) decide qué decir y qué herramientas usar. Las herramientas de datos (`consultar_huchas`, `evaluar_compra`, `evaluar_pago`…) se ejecutan en el servidor con el mismo código que la API. Las de pantalla (`abrir_camara`, `responder_documento`) las ejecuta la app.
-4. Gemini TTS pone la voz. Mientras Noa habla, el micro no escucha (así no se oye a sí misma).
+1. El SDK escucha el micro y detecta cuándo la persona deja de hablar (750 ms de silencio). Manda la frase en WAV (16 kHz).
+2. En el servidor, a la vez: Gemini razona **con el audio** y otra llamada lo transcribe (para enseñarlo y guardarlo). Así no se espera a la transcripción.
+3. Gemini (Flash-Lite, pensando lo mínimo) decide qué decir y qué herramientas usar. Las herramientas de datos (`consultar_huchas`, `evaluar_compra`, `evaluar_pago`…) se ejecutan en el servidor con el mismo código que la API, y la pantalla se entera por un evento. Las de pantalla (`abrir_camara`, `responder_documento`) las ejecuta la app.
+4. La respuesta llega **en directo** (NDJSON). Cada frase pasa por Gemini TTS en streaming, y la primera empieza a sonar en cuanto está. Las frases que se repiten (saludos, frases fijas) salen de una caché, sin gastar modelo.
+5. Si la persona habla mientras Noa habla, o toca el micro, Noa se calla y la escucha.
 
-La conversación se guarda en el Durable Object del banco: el historial, lo que ya ha pensado comprar (para restarlo) y las llamadas a herramientas en curso. Se borra sola a las 6 horas sin uso.
+La conversación se guarda en el Durable Object del banco: el historial, lo que ya ha pensado comprar (para restarlo) y las llamadas a herramientas en curso. Los turnos de una misma conversación van de uno en uno. Si uno falla a medias, la conversación vuelve a como estaba. Se borra sola a las 6 horas sin uso.
+
+### Seguridad
+
+- Demo pública: límite de IA por persona y minuto (rate limiting de Cloudflare) y un tope diario de usos en el banco, para que nadie gaste la cuota de Gemini.
+- Bancos privados: clave del banco o token de persona firmado y con caducidad (`src/acceso.ts`).
+- Tamaño máximo de cada petición, comprobado antes de leerla.
+- Pantallas con CSP: solo se ejecutan sus propios scripts, por su huella SHA-256, que se calcula al empaquetar. Además: `nosniff`, HSTS, `Permissions-Policy` (micro y cámara solo para Willo) y `frame-ancestors 'self'`.
+- Los errores no enseñan detalles internos. Las fotos y el audio no se guardan: en el historial solo queda el texto.
 
 ## Probar en tu ordenador
 
@@ -111,6 +120,7 @@ Todo cabe en el **plan gratuito** de Workers (los Durable Objects con SQLite son
 | `GEMINI_MODELO_VOZ` | `wrangler.jsonc` | Voz. Por defecto `gemini-3.8-flash-lite-tts` (la voz más barata) |
 | `GEMINI_MODELO_DOCUMENTOS` | Opcional | Otro modelo solo para leer fotos, si el barato lee mal (p. ej. `gemini-3.6-flash`) |
 | `WILLO_HOY` | `wrangler.jsonc` | Fecha fija de la demo (`2026-11-08`) |
+| `WILLO_LIMITE_DIARIO_IA` | Opcional | Usos de la IA al día por banco. Por defecto 4000 en la demo pública y sin tope en los demás |
 | `WILLO_CLAVES_BANCOS`, `WILLO_SECRETO_TOKENS` | Secretos | Solo para bancos de verdad: ver [`INTEGRACION.md`](INTEGRACION.md) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID_DEMO` | Secretos, opcionales | Los avisos a Ana llegan también por Telegram |
 | `WILLO_TELEFONO_JAVI` | Secreto, opcional | Teléfono de verdad para el botón «Llamar a Javi» |
