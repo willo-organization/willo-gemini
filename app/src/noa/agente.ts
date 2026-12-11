@@ -147,7 +147,7 @@ let contador = 0;
 const idLlamada = () => `ll_${Date.now().toString(36)}_${(contador++).toString(36)}`;
 
 export class Agente {
-  constructor(private gemini: Gemini, private asistente: string) {}
+  constructor(private gemini: Gemini, private asistente: string, private muletillas: string[] = []) {}
 
   /**
    * Un turno. `alEvento` recibe cada cosa en cuanto pasa (para hablar antes de que acabe el turno).
@@ -220,7 +220,8 @@ export class Agente {
   }
 
   private async pensar(s: Sesion, p: Persona, alEvento: (e: EventoTurno) => void): Promise<SalidaTurno> {
-    const sistema = instrucciones({ asistente: this.asistente, nombre: s.nombre, persona: p, canal: s.canal });
+    const sistema = instrucciones({ asistente: this.asistente, nombre: s.nombre, persona: p, canal: s.canal,
+                                    muletillas: s.canal === "texto" ? [] : this.muletillas });
     const herramientas = herramientasDeSesion(s);
     const cliente = new Set(s.herramientas_cliente);
     const dicho: string[] = [];

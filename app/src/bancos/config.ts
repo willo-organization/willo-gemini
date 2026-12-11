@@ -19,6 +19,11 @@ export interface ConfigBanco {
   voces: { femenina: string; masculina: string };
   /** Cómo habla: se le pasa al modelo de voz como estilo. */
   estiloVoz: string;
+  /**
+   * Frases cortas que dice el asistente nada más terminar de hablar la persona, mientras piensa la respuesta
+   * (así no hay un silencio). Se generan una vez con su voz y se guardan.
+   */
+  muletillas: string[];
   /** Datos con los que arranca (en un banco real, vienen de su sistema). */
   semilla: Semilla;
   /** Demo abierta: no pide clave. Un banco real siempre pide clave o token. */
@@ -35,6 +40,7 @@ export const BANCOS: Record<string, ConfigBanco> = {
     // Sulafat: cálida. Achird: cercana. Las dos hablan español.
     voces: { femenina: "Sulafat", masculina: "Achird" },
     estiloVoz: "Voz cálida, clara y tranquila, en español de España. Habla con calma y respeto, sin prisa.",
+    muletillas: ["Un momento.", "Vale, lo miro.", "A ver.", "Déjame ver."],
     semilla: semillaDemo as unknown as Semilla,
     publico: true,
     origenes: ["*"],

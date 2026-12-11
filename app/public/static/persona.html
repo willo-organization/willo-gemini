@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Willo · Javi</title>
-<link rel="stylesheet" href="/static/willo.css?v=12">
+<link rel="stylesheet" href="/static/willo.css?v=13">
 <link rel="manifest" href="/static/manifest-persona.webmanifest">
 <meta name="theme-color" content="#3E5A34">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -74,6 +74,7 @@
     <span class="microfono-dentro" data-icono="micro"></span>
   </button>
   <p class="centrado suave" id="p2-micro-texto">Noa te oye. Toca el micro para silenciarlo.</p>
+  <p class="nota-version" id="p2-version">Versión de prueba con voz de Gemini: unas 10 respuestas habladas por minuto entre todos. Si se pasa, Noa sigue con la voz del móvil.</p>
 
   <div class="tarjeta" style="padding:24px 20px">
     <p class="etiqueta">Noa ha oído:</p>
@@ -757,6 +758,12 @@ AL_ENTRAR["2"] = async () => {
           AL_ENTRAR["3"]();
         }
       },
+      // La voz de Gemini no ha llegado (límite por minuto): se avisa en pantalla durante un minuto.
+      onSinVoz: () => {
+        $("p2-limite").hidden = false;
+        clearTimeout(estado.avisoLimite);
+        estado.avisoLimite = setTimeout(() => { $("p2-limite").hidden = true; }, 60000);
+      },
       onLevel: nivel => { if (estado.modoNoa === "listening") $("p2-micro").style.setProperty("--nivel", nivel.toFixed(2)); },
       onModeChange: async ({mode}) => {
         estado.modoNoa = mode;
@@ -860,10 +867,10 @@ function ajustesDeVoz() {
 // Se pregunta una sola vez si hay voz, y el SDK se empieza a bajar al abrir la app: al tocar "Hablar con Noa", ya está.
 let sdkNoa = null;
 const hayVoz = fetch("/api/voz").then(r => r.json()).then(v => !!v.disponible).catch(() => false);
-hayVoz.then(si => { if (si) sdkNoa ??= import("/sdk/noa.js?v=2").then(m => m.Conversation); });
+hayVoz.then(si => { if (si) sdkNoa ??= import("/sdk/noa.js?v=4").then(m => m.Conversation); });
 async function sdkDeNoa() {
   if (!(await hayVoz)) throw new Error("voz no configurada");
-  sdkNoa ??= import("/sdk/noa.js?v=2").then(m => m.Conversation);
+  sdkNoa ??= import("/sdk/noa.js?v=4").then(m => m.Conversation);
   return sdkNoa;
 }
 // Abre la conversación con los ajustes de voz. Si no los admite, abre con la voz de siempre.
@@ -1604,6 +1611,7 @@ mostrar();
 cargarConfianza();
 </script>
 <!-- Micro de Noa siempre a mano mientras hay conversación (en cualquier pantalla menos la 2, que tiene el grande) -->
+<p class="nota-version aviso-limite flotante" id="p2-limite" role="status" hidden>Límite de voz de Gemini alcanzado: ahora Noa habla con la voz del móvil. En un minuto vuelve su voz.</p>
 <button type="button" class="micro-flotante" id="micro-flotante" hidden aria-pressed="false">
   <span data-icono="micro" aria-hidden="true"></span><span id="micro-flotante-texto">Micro</span>
 </button>

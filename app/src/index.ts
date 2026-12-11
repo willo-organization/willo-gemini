@@ -77,7 +77,7 @@ function archivo(request: Request, ruta: string, cache: string): Response {
 
 /** Rutas que puede usar el token de una persona: las suyas y la voz. */
 function permitidaConToken(resto: string, persona: string): boolean {
-  return resto.startsWith(`/personas/${encodeURIComponent(persona)}/`) || resto === "/voz" || resto === "/voz/decir" || resto === "/lectura_facil/comprobar";
+  return resto.startsWith(`/personas/${encodeURIComponent(persona)}/`) || resto === "/voz" || resto === "/voz/decir" || resto === "/voz/muletillas" || resto === "/lectura_facil/comprobar";
 }
 
 async function aLaApi(request: Request, env: Entorno, bancoId: string, resto: string, url: URL): Promise<Response> {

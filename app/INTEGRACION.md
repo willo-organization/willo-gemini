@@ -136,6 +136,7 @@ Llámalo después de un toque de la persona: el navegador pide permiso del micro
 Qué hace el SDK:
 - **Manos libres**: detecta cuándo la persona termina de hablar, manda la frase y vuelve a escuchar.
 - **Voz en directo**: reproduce la voz según llega, sin huecos. Si no llega audio, usa la voz del dispositivo.
+- **Sin silencios**: si la respuesta tarda más de 300 ms, dice una frase corta de espera con la voz del asistente (`GET /voz/muletillas`, las del banco en `muletillas`). Se quita con `muletillas: false`.
 - **Cortar a Noa**: si la persona habla mientras Noa habla o piensa, Noa se calla y la escucha. Desde tu pantalla, `noa.interrumpir()` hace lo mismo con un toque.
 - **Conexión**: reintenta una vez si falla la red o el servidor está saturado. Si la conversación caducó, abre otra sin que se note.
 - Otros avisos: `alHerramienta` (lo que ha consultado Noa, para pintar la pantalla sin otra petición), `alNivel` (volumen del micro, para animarlo) y `alError`.

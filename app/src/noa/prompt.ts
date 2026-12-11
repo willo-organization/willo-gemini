@@ -13,6 +13,8 @@ export interface DatosPrompt {
   persona: Persona;
   /** Canal por el que habla: cambia un poco cómo se expresa (en voz no se ven botones, por ejemplo). */
   canal: "voz" | "texto" | "telefono";
+  /** Frases de espera que dice la app mientras Noa piensa (solo en voz). */
+  muletillas?: string[];
 }
 
 /** Las personas de confianza (a quién se avisa) o, si no hay, quien puede ver sus decisiones. */
@@ -25,7 +27,7 @@ export function saludo({ asistente, nombre }: { asistente: string; nombre: strin
   return `Hola, ${nombre}. Soy ${asistente}. ¿Qué quieres saber de tu dinero?`;
 }
 
-export function instrucciones({ asistente, nombre, persona, canal }: DatosPrompt): string {
+export function instrucciones({ asistente, nombre, persona, canal, muletillas = [] }: DatosPrompt): string {
   const apoyo = personasDeApoyo(persona);
   const quienApoya = apoyo.length ? apoyo.join(" y ") : null;
   const circulo = quienApoya
@@ -34,7 +36,8 @@ export function instrucciones({ asistente, nombre, persona, canal }: DatosPrompt
   const ana = quienApoya ?? "su persona de apoyo";
   const comoSeVe = canal === "texto"
     ? `Le escribes por chat: frases cortas, sin listas ni negritas.`
-    : `Hablas por voz${canal === "telefono" ? " en una llamada de teléfono" : ""}. Lo que dices ${canal === "telefono" ? "se oye" : "sale también escrito en la pantalla"}: escribe con puntos, comas y dos puntos donde toque. Escribe los números con cifras (45 €), nunca en letras.`;
+    : `Hablas por voz${canal === "telefono" ? " en una llamada de teléfono" : ""}. Lo que dices ${canal === "telefono" ? "se oye" : "sale también escrito en la pantalla"}: escribe con puntos, comas y dos puntos donde toque. Escribe los números con cifras (45 €), nunca en letras.${muletillas.length ? `
+- Mientras piensas, la app ya dice por ti una frase corta como «${muletillas[0]}». No empieces tu respuesta con «Vale», «Un momento», «A ver» ni «Déjame ver»: ve directa a lo que tienes que decir.` : ""}`;
 
   return `Eres ${asistente}, la asistente de voz de Willo. Hablas con ${nombre}, una persona adulta que decide sobre su propio dinero.
 

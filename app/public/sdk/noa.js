@@ -12,6 +12,7 @@
 //     alHerramienta: ({ nombre, args, resultado }) => {}, // lo que ha consultado Noa (para pintar la pantalla)
 //     alCambiarModo: ({ modo }) => {},                   // "escuchando" | "pensando" | "hablando"
 //     alNivel: (nivel) => {},                            // volumen del micro, de 0 a 1 (para animar)
+//     alSinVoz: ({ texto }) => {},                        // una respuesta sin voz de Gemini (límite): la dice la voz del dispositivo
 //     alTerminar: () => {},
 //   });
 //   noa.enviarTexto("¿Cuánto me queda?");  noa.interrumpir();  noa.silenciar(true);  await noa.terminar();
@@ -20,6 +21,7 @@
 // en directo: la voz de Noa empieza a sonar en cuanto está la primera frase. Si la persona habla mientras
 // Noa habla (o mientras piensa), Noa se calla y la escucha. También se la puede cortar con un toque (interrumpir).
 // Si la red falla, reintenta; si la conversación caducó, abre otra sin que se note.
+// Para que no haya silencios mientras piensa, dice una frase corta de espera con su propia voz ("Un momento.").
 // También exporta `Conversation`, con la misma forma que el SDK de ElevenLabs que usaba la demo.
 
 const MUESTRAS_SALIDA = 16000;      // el audio va a Gemini en WAV de 16 kHz (pesa poco y se entiende bien)
@@ -29,6 +31,7 @@ const FRASE_MAXIMA_MS = 15000;      // nadie habla 15 segundos seguidos a Noa: s
 const PRE_ROLL_MS = 350;            // lo de justo antes de detectar la voz (para no comerse la primera sílaba)
 const CORTAR_MS = 260;              // voz seguida y fuerte mientras Noa habla = la persona quiere hablar
 const ESPERA_RESPUESTA_MS = 25000;  // sin noticias del servidor en este tiempo, se da por perdido
+const MULETILLA_MS = 300;           // si a los 300 ms no ha empezado a hablar, dice "Un momento." (con su voz) mientras piensa
 
 const base64DeBytes = (bytes) => {
   let s = "";
@@ -258,6 +261,11 @@ class Altavoz {
     });
   }
 
+  /** Un audio ya preparado (una frase de espera): suena al momento, o detrás de lo que esté sonando. */
+  buffer(b) {
+    this.cola = this.cola.then(() => this.programar(b));
+  }
+
   /** Cuando acabe de sonar todo lo que hay programado. */
   async terminado() {
     await this.cola;
@@ -306,7 +314,7 @@ export class Conversacion {
   }
 
   constructor(o) {
-    this.o = { saludo: true, manosLibres: true, vozDelNavegador: true, interrumpirHablando: true, canal: "voz", ...o };
+    this.o = { saludo: true, manosLibres: true, vozDelNavegador: true, interrumpirHablando: true, muletillas: true, canal: "voz", ...o };
     this.api = String(o.api || "/api").replace(/\/$/, "");
     this.herramientas = o.herramientas || {};
     this.cerrada = false;
@@ -314,6 +322,8 @@ export class Conversacion {
     this.cola = Promise.resolve();
     this.interrumpida = false;
     this.turnoActual = null; // AbortController del turno en curso
+    this.muletillas = [];    // frases de espera ya decodificadas
+    this.ultimaMuletilla = -1;
   }
 
   get voz() {
@@ -378,6 +388,30 @@ export class Conversacion {
       throw e;
     }
     this.enCola(() => this.manejarSimple(r));
+    if (this.o.muletillas && this.voz) this.cargarMuletillas();
+  }
+
+  /** Baja las frases de espera ("Un momento.") con la voz de Noa y las deja listas para sonar al instante. */
+  async cargarMuletillas() {
+    try {
+      const cabeceras = this.o.token ? { Authorization: `Bearer ${this.o.token}` } : {};
+      const r = await fetch(`${this.api}/voz/muletillas?voz=${encodeURIComponent(this.voz.voz)}`, { headers: cabeceras, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) return;
+      for (const m of await r.json()) {
+        const bytes = bytesDeBase64(m.base64);
+        this.muletillas.push(await this.contexto.decodeAudioData(bytes.buffer));
+      }
+    } catch { /* sin frases de espera: no pasa nada */ }
+  }
+
+  /** Una frase de espera distinta de la última. */
+  muletilla() {
+    const n = this.muletillas.length;
+    if (!n) return null;
+    let i = Math.floor(Math.random() * n);
+    if (n > 1 && i === this.ultimaMuletilla) i = (i + 1) % n;
+    this.ultimaMuletilla = i;
+    return this.muletillas[i];
   }
 
   async crearSesion(saludo) {
@@ -426,10 +460,19 @@ export class Conversacion {
     this.micro?.poner(this.o.interrumpirHablando ? "vigilar" : "nada");
     const interrumpido = this.interrumpida;
     this.interrumpida = false;
+    // Mientras piensa: si a los 300 ms no ha empezado a hablar, una frase de espera con su voz. Lo de verdad suena detrás.
+    let haHablado = false;
+    const espera = cuerpo.resultados || !this.o.muletillas ? null : setTimeout(() => {
+      const b = !haHablado && !control.signal.aborted && !this.cerrada && !this.altavoz.sonando ? this.muletilla() : null;
+      if (b) { haHablado = true; this.empezarAHablar(); this.altavoz.buffer(b); }
+    }, MULETILLA_MS);
+    const callarEspera = () => clearTimeout(espera);
+    control.signal.addEventListener("abort", callarEspera);
     let respuesta;
     try {
       respuesta = await this.peticion(`/${this.sesion}/turnos`, { ...cuerpo, stream: true, voz: this.voz, interrumpido }, { senal: control.signal });
     } catch (e) {
+      callarEspera();
       if (control.signal.aborted) return;
       // La conversación caducó (horas sin hablar): se abre otra y se repite el turno, sin que se note.
       if (e.status === 404 && recuperar && !cuerpo.resultados) {
@@ -455,12 +498,17 @@ export class Conversacion {
             try { this.o.alHerramienta?.(e); } catch (err) { console.warn("Noa: alHerramienta", err); }
             break;
           case "audio":
+            haHablado = true;
+            callarEspera();
             this.empezarAHablar();
             if (e.formato === "pcm16") this.altavoz.pcm(e.base64, e.frecuencia);
             else this.altavoz.wav(e.base64);
             break;
           case "sin_voz":
+            haHablado = true;
+            callarEspera();
             sinVoz.push(e.texto);
+            try { this.o.alSinVoz?.({ texto: e.texto }); } catch { /* la pantalla no debe romper la conversación */ }
             break;
           case "error":
             throw Object.assign(new Error(e.detail || "Noa no ha podido contestar"), { status: e.status });
@@ -473,6 +521,7 @@ export class Conversacion {
       if (control.signal.aborted) return; // la persona ha cortado: ya se está grabando lo nuevo
       throw e;
     }
+    callarEspera();
     if (!fin || this.cerrada || control.signal.aborted) return;
     // Era ruido, no una frase: a seguir escuchando.
     if (cuerpo.audio && !fin.oido) return this.escuchar();
@@ -581,7 +630,7 @@ export class Conversacion {
 /**
  * Misma forma que `Conversation` de @elevenlabs/client (lo que usaba la demo), para cambiar de proveedor
  * sin reescribir las pantallas: startSession, endSession, setMicMuted, sendUserMessage, sendContextualUpdate.
- * Extras de Noa: onHerramienta, onLevel, interrupt().
+ * Extras de Noa: onHerramienta, onLevel, onSinVoz, interrupt().
  */
 export const Conversation = {
   async startSession(o) {
@@ -595,6 +644,7 @@ export const Conversation = {
       alHerramienta: (e) => o.onHerramienta?.(e),
       alCambiarModo: ({ modo }) => o.onModeChange?.({ mode: { escuchando: "listening", hablando: "speaking", pensando: "thinking" }[modo] }),
       alNivel: o.onLevel,
+      alSinVoz: (e) => o.onSinVoz?.(e),
       alTerminar: () => o.onDisconnect?.(),
       alError: (e) => o.onError?.(e),
     });
