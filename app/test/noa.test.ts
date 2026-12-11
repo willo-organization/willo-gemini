@@ -318,6 +318,36 @@ describe("turno en directo (stream)", () => {
   });
 });
 
+describe("frases de espera", () => {
+  it("se generan una vez con la voz de Noa y después salen de la caché", async () => {
+    const g = geminiFalso([audioGemini(), audioGemini(), audioGemini(), audioGemini()]);
+    const d = demo(g.gemini, { cache: true });
+    const r = await d.get("/api/voz/muletillas?voz=femenina");
+    expect(r.json.map((m: any) => m.texto)).toEqual(["Un momento.", "Vale, lo miro.", "A ver.", "Déjame ver."]);
+    expect(atob(r.json[0].base64).slice(0, 4)).toBe("RIFF");
+    expect(r.cabeceras.get("cache-control")).toContain("max-age");
+    await d.get("/api/voz/muletillas?voz=femenina");
+    expect(g.pedidos).toHaveLength(4); // la segunda vez, todo de la caché
+  });
+
+  it("si una no se puede generar, se usan las demás", async () => {
+    const g = geminiFalso([audioGemini(), new Response("", { status: 500 }), new Response("", { status: 500 }), audioGemini(), audioGemini()]);
+    const r = await demo(g.gemini).get("/api/voz/muletillas");
+    expect(r.json).toHaveLength(3);
+  });
+
+  it("Noa sabe que la app ya ha dicho la frase de espera (en voz, no en chat)", async () => {
+    const g = geminiFalso([respuestaModelo({ text: "Hola" }), respuestaModelo({ text: "Hola" })]);
+    const d = demo(g.gemini);
+    const voz = await abrir(d);
+    await d.post(`${SESIONES}/${voz}/turnos`, { texto: "Hola", voz: false });
+    expect(g.pedidos[0].cuerpo.systemInstruction.parts[0].text).toContain("No empieces tu respuesta con «Vale»");
+    const chat = await abrir(d, { canal: "texto" });
+    await d.post(`${SESIONES}/${chat}/turnos`, { texto: "Hola" });
+    expect(g.pedidos[1].cuerpo.systemInstruction.parts[0].text).not.toContain("No empieces tu respuesta con «Vale»");
+  });
+});
+
 describe("voz de Noa (/voz/decir)", () => {
   it("devuelve un WAV con la voz elegida", async () => {
     const g = geminiFalso([audioGemini()]);

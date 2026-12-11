@@ -860,10 +860,10 @@ function ajustesDeVoz() {
 // Se pregunta una sola vez si hay voz, y el SDK se empieza a bajar al abrir la app: al tocar "Hablar con Noa", ya está.
 let sdkNoa = null;
 const hayVoz = fetch("/api/voz").then(r => r.json()).then(v => !!v.disponible).catch(() => false);
-hayVoz.then(si => { if (si) sdkNoa ??= import("/sdk/noa.js?v=2").then(m => m.Conversation); });
+hayVoz.then(si => { if (si) sdkNoa ??= import("/sdk/noa.js?v=3").then(m => m.Conversation); });
 async function sdkDeNoa() {
   if (!(await hayVoz)) throw new Error("voz no configurada");
-  sdkNoa ??= import("/sdk/noa.js?v=2").then(m => m.Conversation);
+  sdkNoa ??= import("/sdk/noa.js?v=3").then(m => m.Conversation);
   return sdkNoa;
 }
 // Abre la conversación con los ajustes de voz. Si no los admite, abre con la voz de siempre.

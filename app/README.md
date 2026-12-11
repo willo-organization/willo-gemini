@@ -52,7 +52,8 @@ Durable Object del banco (src/banco-do.ts)  ← datos de sus personas y conversa
 2. En el servidor, a la vez: Gemini razona **con el audio** y otra llamada lo transcribe (para enseñarlo y guardarlo). Así no se espera a la transcripción.
 3. Gemini (Flash-Lite, pensando lo mínimo) decide qué decir y qué herramientas usar. Las herramientas de datos (`consultar_huchas`, `evaluar_compra`, `evaluar_pago`…) se ejecutan en el servidor con el mismo código que la API, y la pantalla se entera por un evento. Las de pantalla (`abrir_camara`, `responder_documento`) las ejecuta la app.
 4. La respuesta llega **en directo** (NDJSON). Cada respuesta del modelo pasa por Gemini TTS en streaming (una sola petición, para gastar poca cuota) y empieza a sonar en cuanto llega el primer trozo. Las frases que se repiten (saludos, frases fijas) salen de una caché, sin gastar modelo.
-5. Si la persona habla mientras Noa habla, o toca el micro, Noa se calla y la escucha.
+5. Para que no haya silencio mientras piensa: si a los 300 ms no ha empezado a hablar, la app dice una frase corta de espera («Un momento.», «Vale, lo miro.») con la misma voz de Noa. Esas frases se generan una vez por voz (`/voz/muletillas`) y salen de la caché. Noa sabe que ya se han dicho y no empieza repitiéndolas.
+6. Si la persona habla mientras Noa habla, o toca el micro, Noa se calla y la escucha.
 
 La conversación se guarda en el Durable Object del banco: el historial, lo que ya ha pensado comprar (para restarlo) y las llamadas a herramientas en curso. Los turnos de una misma conversación van de uno en uno. Si uno falla a medias, la conversación vuelve a como estaba. Se borra sola a las 6 horas sin uso.
 

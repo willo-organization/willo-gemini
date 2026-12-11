@@ -146,7 +146,7 @@ function describirError(e: unknown): { status: number; detail: string } {
 export function crearApi(ctx: ContextoApi): Hono {
   const app = new Hono().basePath(`/v1/bancos/${ctx.banco.id}`);
   const { estado, banco, gemini } = ctx;
-  const agente = new Agente(gemini, banco.asistente);
+  const agente = new Agente(gemini, banco.asistente, banco.muletillas);
 
   const persona = (id: string): Persona => {
     const p = estado.persona(id);
@@ -513,6 +513,25 @@ export function crearApi(ctx: ContextoApi): Hono {
 
   /** Las voces de este banco y su estilo. */
   app.get("/voz", (c) => c.json({ asistente: banco.asistente, voces: banco.voces, estilo: banco.estiloVoz, disponible: gemini.disponible }));
+
+  /**
+   * Las frases de espera del asistente («Un momento.»), ya con su voz, para que la app las tenga a mano y
+   * las diga nada más terminar de hablar la persona. Se generan una vez por voz y salen de la caché.
+   */
+  app.get("/voz/muletillas", async (c) => {
+    if (!gemini.disponible) throw new SinClave();
+    const pref = preferenciasVoz({ voz: c.req.query("voz") === "masculina" ? "masculina" : "femenina" });
+    const listas = await Promise.all(banco.muletillas.map(async (texto) => {
+      try {
+        const { audio, mime } = await vozEntera(texto, pref);
+        return { texto, mime, base64: aBase64(audio) };
+      } catch (e) {
+        console.error("Sin voz para una muletilla:", (e as Error).message);
+        return null; // la que no se pueda generar ahora, no se usa
+      }
+    }));
+    return c.json(listas.filter(Boolean), 200, { "Cache-Control": "private, max-age=86400" });
+  });
 
   /**
    * Lee un texto con la voz de Noa (Gemini TTS). Lo usan las pantallas cuando no hay conversación abierta.
