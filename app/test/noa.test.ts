@@ -287,13 +287,13 @@ describe("turno en directo (stream)", () => {
     expect(ev.map((e) => e.tipo)).toEqual(["texto", "sin_voz", "fin"]);
   });
 
-  it("con la cuota de voz agotada (429) va sin voz al momento: ni reintenta ni pide la frase entera", async () => {
-    const g = geminiPorTipo({ razonar: [respuestaModelo({ text: "Hola, Javi." })], voz: [new Response("", { status: 429 })] });
+  it("con la cuota de voz agotada (429) en los dos modelos va sin voz al momento: ni reintenta ni pide la frase entera", async () => {
+    const g = geminiPorTipo({ razonar: [respuestaModelo({ text: "Hola, Javi." })], voz: [new Response("", { status: 429 }), new Response("", { status: 429 })] });
     const d = demo(g.gemini);
     const id = await abrir(d);
     const ev = await eventos((await d.post(`${SESIONES}/${id}/turnos`, { texto: "Hola", stream: true, voz: {} })).r);
     expect(ev.map((e) => e.tipo)).toEqual(["texto", "sin_voz", "fin"]);
-    expect(g.pedidos.filter((p) => p.tipo === "voz")).toHaveLength(1);
+    expect(g.pedidos.filter((p) => p.tipo === "voz")).toHaveLength(2); // una por modelo, sin reintentos
   });
 
   it("un error a medias llega como evento", async () => {
@@ -383,5 +383,23 @@ describe("voz de Noa (/voz/decir)", () => {
   it("si Gemini falla: 502", async () => {
     const d = demo(geminiFalso([new Response("", { status: 500 })]).gemini);
     expect((await d.post("/api/voz/decir", { texto: "Hola" })).status).toBe(502);
+  });
+});
+
+describe("modelo de voz de reserva", () => {
+  it("si la voz barata se queda sin cuota, usa la de reserva y no vuelve a probar la agotada", async () => {
+    const g = geminiFalso([new Response("{\"error\":{\"code\":429}}", { status: 429 }), audioGemini(), audioGemini()]);
+    const d = demo(g.gemini);
+    expect((await d.post("/api/voz/decir", { texto: "Hola" })).status).toBe(200);
+    expect(g.pedidos.map((p) => p.url.match(/models\/([^:]+)/)![1])).toEqual(["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"]);
+    expect((await d.post("/api/voz/decir", { texto: "Otra frase" })).status).toBe(200);
+    expect(g.pedidos.at(-1)!.url).toContain("gemini-3.8-flash-tts:"); // la agotada descansa
+  });
+
+  it("si las dos están sin cuota: 503 con frase clara (la app usa la voz del dispositivo)", async () => {
+    const g = geminiFalso([new Response("", { status: 429 }), new Response("", { status: 429 })]);
+    const r = await demo(g.gemini).post("/api/voz/decir", { texto: "Hola" });
+    expect(r.status).toBe(503);
+    expect(g.pedidos).toHaveLength(2);
   });
 });

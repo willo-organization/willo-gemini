@@ -115,10 +115,11 @@ export class Locutor {
           if (todo.length === 1 || bytes >= BYTES_POR_ENVIO) soltar();
         }
         soltar();
+        if (!todo.length) throw new ErrorGemini(502, "Gemini no ha devuelto audio");
       } catch (e) {
         if (this.cancelar?.aborted) return terminar();
         if (todo.length) { soltar(); return terminar(); } // ha sonado una parte: mejor no repetirla
-        if (e instanceof ErrorGemini && e.status === 429) throw e; // cuota agotada: sin voz ya, sin esperar más
+        if (e instanceof ErrorGemini && e.status === 429) throw e; // sin cuota en ningún modelo de voz: sin voz ya, sin esperar más
         // Sin streaming: la frase entera de una vez.
         const { audio } = await this.gemini.hablar(p.texto, this.voz, this.estilo);
         this.meter(p, { tipo: "audio", frase, formato: "wav", base64: aBase64(audio) });

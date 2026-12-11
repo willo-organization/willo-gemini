@@ -119,6 +119,7 @@ Todo cabe en el **plan gratuito** de Workers (los Durable Objects con SQLite son
 | `GEMINI_API_KEY` | Secreto | Clave de Gemini. Sin ella, la demo va sin IA |
 | `GEMINI_MODELO` | `wrangler.jsonc` | Razona, transcribe y lee fotos. Por defecto `gemini-3.1-flash-lite` (el más barato para proyectos nuevos) |
 | `GEMINI_MODELO_VOZ` | `wrangler.jsonc` | Voz. Por defecto `gemini-3.8-flash-lite-tts` (la voz más barata) |
+| `GEMINI_MODELO_VOZ_RESERVA` | `wrangler.jsonc` | Voz de reserva si la principal se queda sin cuota. Por defecto `gemini-3.8-flash-tts` (su propia cuota; algo más cara). `ninguno` para no usarla |
 | `GEMINI_MODELO_DOCUMENTOS` | Opcional | Otro modelo solo para leer fotos, si el barato lee mal (p. ej. `gemini-3.6-flash`) |
 | `WILLO_HOY` | `wrangler.jsonc` | Fecha fija de la demo (`2026-11-08`) |
 | `WILLO_LIMITE_DIARIO_IA` | Opcional | Usos de la IA al día por banco. Por defecto 4000 en la demo pública y sin tope en los demás |

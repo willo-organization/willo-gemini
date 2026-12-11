@@ -9,6 +9,8 @@ export interface Entorno {
   GEMINI_MODELO?: string;
   /** Modelo de voz. Por defecto gemini-3.8-flash-lite-tts. */
   GEMINI_MODELO_VOZ?: string;
+  /** Modelo de voz de reserva si el principal se queda sin cuota. Por defecto gemini-3.8-flash-tts; "ninguno" para no usarlo. */
+  GEMINI_MODELO_VOZ_RESERVA?: string;
   /** Opcional: otro modelo solo para leer fotos (si el barato lee mal). */
   GEMINI_MODELO_DOCUMENTOS?: string;
   /** Opcional: otra dirección para la API de Gemini (proxy o Gemini simulado en pruebas). */

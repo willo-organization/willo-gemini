@@ -73,7 +73,7 @@ export class BancoDO extends DurableObject<Entorno> {
     this.estado = estado;
     this.usosIA = (await this.ctx.storage.get<{ dia: string; n: number }>("usos-ia")) ?? { dia: "", n: 0 };
 
-    const gemini = new Gemini({ clave: this.env.GEMINI_API_KEY, modelo: this.env.GEMINI_MODELO, modeloVoz: this.env.GEMINI_MODELO_VOZ,
+    const gemini = new Gemini({ clave: this.env.GEMINI_API_KEY, modelo: this.env.GEMINI_MODELO, modeloVoz: this.env.GEMINI_MODELO_VOZ, modeloVozReserva: this.env.GEMINI_MODELO_VOZ_RESERVA,
                                 modeloDocumentos: this.env.GEMINI_MODELO_DOCUMENTOS, base: this.env.GEMINI_API_BASE });
     const env = this.env as unknown as Record<string, string | undefined>;
     const limite = Number(this.env.WILLO_LIMITE_DIARIO_IA) || (banco.publico ? LIMITE_DIARIO_PUBLICO : 0);
