@@ -1,0 +1,16 @@
+# Copiad este archivo a .dev.vars para probar en local con `npm run dev`. Nunca subáis .dev.vars al repo.
+# En Cloudflare, estos valores van como secretos: `npx wrangler secret put GEMINI_API_KEY`
+
+# Clave de Gemini (https://aistudio.google.com/apikey). Sin ella la demo funciona sin voz ni IA.
+GEMINI_API_KEY=
+
+# Opcional: avisos por Telegram
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID_DEMO=
+
+# Opcional: teléfono de verdad de Javi para el botón "Llamar a Javi" (si no, usa el inventado)
+WILLO_TELEFONO_JAVI=
+
+# Solo para bancos que no son la demo (ver INTEGRACION.md)
+# WILLO_CLAVES_BANCOS={"mi-banco":"una-clave-larga-y-secreta"}
+# WILLO_SECRETO_TOKENS=otra-clave-larga-y-secreta

@@ -1,0 +1,1622 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Willo · Javi</title>
+<link rel="stylesheet" href="/static/willo.css?v=11">
+<link rel="manifest" href="/static/manifest-persona.webmanifest">
+<meta name="theme-color" content="#3E5A34">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" type="image/png" href="/static/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<script src="/static/pwa.js" defer></script>
+<script>
+  // La app instalada abre siempre en el banco. Si alguien la instaló cuando abría en Willo,
+  // la primera vez de cada apertura se le lleva al banco. Después, desde el botón de Willo, entra normal.
+  try {
+    if (matchMedia("(display-mode: standalone)").matches && !sessionStorage.getItem("willo_entrada") && !location.hash) {
+      sessionStorage.setItem("willo_entrada", "1");
+      location.replace("/demo/banco");
+    }
+  } catch (e) {}
+</script>
+</head>
+<body>
+
+<!-- 1 · Inicio de Javi -->
+<section class="pantalla" data-pantalla="1">
+  <header class="cabecera">
+    <a class="picto" href="#15" id="p1-perfil" aria-label="Mis personas de confianza"><span data-icono="persona"></span></a>
+    <div>
+      <h1 class="titulo">Hola, Javi</h1>
+      <p class="suave" id="p1-fecha"></p>
+    </div>
+    <a class="ajustes" href="#14" id="p1-ajustes" aria-label="Ajustes"><span data-icono="ajustes"></span></a>
+  </header>
+
+  <div class="tarjeta destacada saldo">
+    <p style="font-size:22px" id="p1-quedan-texto">Este mes te quedan</p>
+    <p class="cifra" id="p1-quedan">… €</p>
+    <p class="suave">Hasta el día <span id="p1-dia-fin">30</span></p>
+    <div class="barra"><span id="p1-barra" style="width:0"></span></div>
+    <p class="suave" id="p1-limite" style="text-align:right;font-size:16px;margin-top:6px"></p>
+  </div>
+
+  <!-- Lo más importante de la app: justo debajo del dinero, sin tener que bajar. -->
+  <a class="boton" href="#2">Hablar con Noa</a>
+
+  <!-- Pagos fijos del mes: el banco los paga solo, Willo nunca paga. Sin cifras, solo para tranquilizar. -->
+  <div class="tarjeta pagos-tarjeta" id="p1-pagos-tarjeta" hidden>
+    <p class="nombre"><span class="check" data-icono="hecho"></span>Ya está guardado este mes</p>
+    <div class="pagos" id="p1-pagos"></div>
+    <div class="pago-detalle" id="p1-pago-detalle" aria-live="polite" hidden></div>
+  </div>
+
+  <button class="desplegable" id="p1-huchas-boton" type="button" aria-expanded="false" aria-controls="p1-huchas">
+    <span id="p1-huchas-titulo">Tus huchas</span><span class="flecha" aria-hidden="true">▾</span>
+  </button>
+  <div class="lista" id="p1-huchas" aria-live="polite" hidden></div>
+  <a class="boton secundario" href="#13" id="p1-nueva-hucha">Crear una hucha</a>
+
+  <div class="botones">
+    <a class="boton secundario" href="#5" id="p1-documento">Leer un documento</a>
+    <a class="boton secundario" href="#12" id="p1-compras">Mis compras</a>
+  </div>
+</section>
+
+<!-- 2 · Hablando con Noa -->
+<section class="pantalla" data-pantalla="2" hidden>
+  <h1 class="titulo centrado">Noa te escucha</h1>
+
+  <button type="button" class="microfono" id="p2-micro" aria-pressed="false" aria-label="Micrófono: toca para silenciarlo o para hablar">
+    <span class="microfono-dentro" data-icono="micro"></span>
+  </button>
+  <p class="centrado suave" id="p2-micro-texto">Noa te oye. Toca el micro para silenciarlo.</p>
+
+  <div class="tarjeta" style="padding:24px 20px">
+    <p class="etiqueta">Noa ha oído:</p>
+    <p class="transcripcion" id="p2-oido" aria-live="polite">…</p>
+    <p class="suave" id="p2-error" hidden></p>
+  </div>
+
+  <div class="botones" style="margin-top:0">
+    <button class="boton secundario" id="p2-parar">Parar</button>
+  </div>
+</section>
+
+<!-- 3 · Respuesta de Noa -->
+<section class="pantalla" data-pantalla="3" hidden>
+  <div class="tarjeta fila" id="p3-cosa-tarjeta">
+    <span class="picto grande" id="p3-picto" data-icono="entrada"></span>
+    <div>
+      <p class="nombre" id="p3-cosa"></p>
+      <p class="suave" style="font-size:20px;margin-top:4px" id="p3-cuesta"></p>
+    </div>
+  </div>
+
+  <div>
+    <p class="etiqueta">Noa dice:</p>
+    <div class="frases noa-dice" id="p3-frases" aria-live="polite"></div>
+  </div>
+
+  <div class="tarjeta destacada comparar" id="p3-comparar">
+    <p class="negrita" id="p3-ahora-texto"></p>
+    <div class="barra"><span id="p3-ahora-barra"></span></div>
+    <p class="negrita" id="p3-despues-texto"></p>
+    <div class="barra"><span id="p3-despues-barra"></span></div>
+  </div>
+
+  <p class="tu-decides" id="p3-tu-decides">Tú decides</p>
+
+  <div class="botones">
+    <button class="boton secundario" id="p3-escuchar">Escuchar otra vez</button>
+    <a class="boton" href="#1" id="p3-entendido">Entendido</a>
+  </div>
+</section>
+
+<!-- 4 · Aviso de pago -->
+<section class="pantalla centrado" data-pantalla="4" hidden>
+  <span class="picto pagado" data-icono="hecho"></span>
+  <div>
+    <h1 class="titulo" style="font-size:34px" id="p4-pagado"></h1>
+    <p class="suave" style="font-size:22px;margin-top:24px" id="p4-donde"></p>
+  </div>
+
+  <div class="tarjeta destacada" style="text-align:left;padding:24px 20px">
+    <p style="font-size:20px">Te quedan</p>
+    <p class="cifra" style="font-size:40px;margin:16px 0 4px" id="p4-quedan"></p>
+    <div class="barra"><span id="p4-barra"></span></div>
+  </div>
+
+  <div class="tarjeta" style="text-align:left;padding:24px 20px">
+    <p class="suave" id="p4-nota"></p>
+  </div>
+
+  <div class="botones">
+    <a class="boton" href="#1">Vale</a>
+  </div>
+</section>
+
+<!-- 5 · Hacer foto a un documento -->
+<section class="pantalla" data-pantalla="5" hidden>
+  <a class="volver" href="#1" id="p5-volver">← Volver</a>
+  <h1 class="titulo" style="font-size:30px">Enséñale el documento a Noa</h1>
+
+  <div class="camara" aria-hidden="true"><svg class="marco" viewBox="0 0 170 235"><rect x="2" y="2" width="166" height="231" rx="8" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-dasharray="16 10"/></svg></div>
+
+  <div class="centrado">
+    <p style="font-size:20px">Pon el documento dentro del recuadro</p>
+    <p class="suave" style="margin-top:16px">Willo no guarda la foto. Solo guarda lo que pone.</p>
+    <p class="negrita" style="font-size:20px;margin-top:16px" id="p5-mensaje" aria-live="polite" hidden></p>
+  </div>
+
+  <div class="botones">
+    <label class="boton">Hacer foto
+      <input type="file" accept="image/*" capture="environment" id="p5-camara" hidden>
+    </label>
+    <label class="boton secundario">Subir desde la galería
+      <input type="file" accept="image/*" id="p5-galeria" hidden>
+    </label>
+    <!-- Solo sale si el navegador deja elegir contactos (Chrome en Android). -->
+    <button class="boton secundario" id="p5-contactos" hidden>Elegir mis contactos</button>
+  </div>
+</section>
+
+<!-- 6 · ¿Es correcto? -->
+<section class="pantalla" data-pantalla="6" hidden>
+  <p class="etiqueta" style="font-size:20px">Noa ha leído:</p>
+
+  <div class="tarjeta borde-salvia leido" style="margin-top:-8px">
+    <div class="cabecera">
+      <span class="picto" id="p6-picto" data-icono="coche"></span>
+      <p class="nombre" style="font-size:22px" id="p6-tipo"></p>
+    </div>
+    <p class="etiqueta" id="p6-et-importe">Cuánto es</p>
+    <p class="dato" id="p6-importe"></p>
+    <p class="etiqueta" id="p6-et-fecha">Hay que pagar antes del</p>
+    <p class="dato" id="p6-fecha"></p>
+    <p class="etiqueta" id="p6-et-envia">La envía</p>
+    <p class="dato" id="p6-envia"></p>
+  </div>
+
+  <!-- Si las reglas o Noa ven un posible engaño. Solo avisa: Javi decide. -->
+  <div class="caja-aviso" id="p6-aviso" role="alert" hidden>
+    <p class="titulo-aviso"><span data-icono="aviso"></span>Cuidado</p>
+    <div class="aviso-frases" id="p6-senales"></div>
+  </div>
+
+  <div>
+    <p class="titulo verde">¿Es correcto?</p>
+    <p class="suave" style="font-size:20px;margin-top:16px">Mira el número en el documento. A veces Noa lee mal.</p>
+  </div>
+
+  <div class="botones">
+    <button class="boton" id="p6-si">Sí, es correcto</button>
+    <button class="boton secundario" id="p6-no">No, está mal</button>
+  </div>
+</section>
+
+<!-- 7 · Noa explica el documento -->
+<section class="pantalla" data-pantalla="7" hidden>
+  <div class="tarjeta fila">
+    <span class="picto grande" id="p7-picto" data-icono="coche"></span>
+    <div>
+      <p class="nombre" id="p7-tipo"></p>
+      <p class="suave" style="font-size:20px;margin-top:4px" id="p7-importe"></p>
+    </div>
+  </div>
+
+  <div>
+    <p class="etiqueta">Noa dice:</p>
+    <div class="frases noa-dice" id="p7-frases" aria-live="polite"></div>
+  </div>
+
+  <div class="tarjeta destacada comparar" id="p7-comparar">
+    <p class="negrita" id="p7-ahora-texto"></p>
+    <div class="barra"><span id="p7-ahora-barra"></span></div>
+    <p class="negrita" id="p7-despues-texto"></p>
+    <div class="barra"><span id="p7-despues-barra"></span></div>
+  </div>
+
+  <p class="titulo-seccion" id="p7-pregunta">¿Quieres hablarlo con Ana?</p>
+
+  <div class="botones">
+    <button class="boton" id="p7-ana">Hablar con Ana</button>
+    <a class="boton secundario" href="#1" id="p7-ahora-no">Ahora no</a>
+  </div>
+</section>
+
+<!-- 8 · Pausa para pensar -->
+<section class="pantalla" data-pantalla="8" hidden style="padding-top:44px;padding-bottom:24px;gap:16px">
+  <div class="tarjeta fila">
+    <span class="picto" data-icono="enviar"></span>
+    <div>
+      <p class="nombre" style="font-size:22px" id="p8-enviar"></p>
+      <p class="suave" style="margin-top:4px" id="p8-a-quien"></p>
+    </div>
+  </div>
+
+  <div class="caja-aviso" role="alert">
+    <p class="titulo-aviso"><span data-icono="aviso"></span><span id="p8-titulo">Pausa para pensar</span></p>
+    <div class="frases aviso-frases">
+      <p class="negrita">Espera un momento</p>
+      <div id="p8-razones"></div>
+      <p>Esto pasa a veces en las estafas</p>
+    </div>
+  </div>
+
+  <p class="titulo-seccion" id="p8-pregunta">¿Quieres hablar con Ana antes?</p>
+
+  <div class="botones" style="margin-top:0;gap:12px">
+    <button class="boton" id="p8-ana">Avisar a Ana</button>
+    <button class="boton secundario" id="p8-no-enviar">No enviar</button>
+    <button class="boton secundario" id="p8-enviar-igual">Enviar igualmente</button>
+  </div>
+</section>
+
+<!-- 12 · Mis compras: lo que Javi ha decidido comprar (aún sin pagar) y lo que ya ha pagado -->
+<section class="pantalla" data-pantalla="12" hidden>
+  <a class="volver" href="#1">← Volver</a>
+  <h1 class="titulo">Mis compras</h1>
+
+  <h2 class="titulo-seccion">Quiero comprar</h2>
+  <p class="suave" id="p12-nota-pendientes"></p>
+  <div class="lista" id="p12-pendientes" aria-live="polite"></div>
+
+  <h2 class="titulo-seccion">Ya pagado este mes</h2>
+  <div class="lista" id="p12-pagadas"></div>
+
+  <div class="botones">
+    <a class="boton" href="#1">Vale</a>
+  </div>
+</section>
+
+<!-- 13 · Crear una hucha nueva (una meta de ahorro). Las cuentas, del backend. -->
+<section class="pantalla" data-pantalla="13" hidden>
+  <a class="volver" href="#1">← Volver</a>
+  <h1 class="titulo">Nueva hucha</h1>
+  <form id="p13-form" class="tarjeta" autocomplete="off" novalidate>
+    <label class="etiqueta" for="p13-nombre">¿Para qué quieres ahorrar?</label>
+    <input class="campo" id="p13-nombre" maxlength="40" placeholder="Por ejemplo: una bici" required>
+    <label class="etiqueta" for="p13-importe" style="margin-top:20px">¿Cuánto dinero quieres juntar?</label>
+    <input class="campo" id="p13-importe" type="number" inputmode="decimal" min="1" step="1" placeholder="Por ejemplo: 120" required>
+    <p class="suave" id="p13-error" role="alert" hidden style="margin-top:16px"></p>
+    <div class="botones" style="margin-top:24px">
+      <button class="boton" type="submit">Crear hucha</button>
+      <a class="boton secundario" href="#1">Ahora no</a>
+    </div>
+  </form>
+</section>
+
+<!-- 15 · Perfil: Javi elige su persona de confianza (le llegan los avisos). Se abre tocando su icono. -->
+<section class="pantalla" data-pantalla="15" hidden>
+  <a class="volver" href="#1">← Volver</a>
+  <h1 class="titulo">Mis personas de confianza</h1>
+  <p style="font-size:20px">Le llegan tus avisos: posibles estafas y pagos que no se pueden.</p>
+  <!-- Una burbuja por persona de confianza. Se ven 3; las demás, con "Ver más". -->
+  <div class="lista" id="p15-ahora" aria-live="polite"></div>
+  <button class="boton secundario ver-mas" type="button" id="p15-ver-mas" hidden>Ver más</button>
+  <dialog class="tarjeta popup lista-popup" id="p15-todas" aria-labelledby="p15-todas-titulo">
+    <h2 class="titulo-seccion" id="p15-todas-titulo">Tus personas de confianza</h2>
+    <div class="lista" id="p15-todas-lista"></div>
+    <form method="dialog"><button class="boton">Cerrar</button></form>
+  </dialog>
+
+  <!-- Cambiar los datos de una persona que ya está -->
+  <dialog class="tarjeta popup lista-popup" id="p15-editar" aria-labelledby="p15-editar-titulo">
+    <h2 class="titulo-seccion" id="p15-editar-titulo">Cambiar sus datos</h2>
+    <form id="p15-editar-form" autocomplete="off" novalidate>
+      <label class="etiqueta" for="p15-e-nombre">¿Cómo se llama?</label>
+      <input class="campo" id="p15-e-nombre" maxlength="60" required>
+      <label class="etiqueta" for="p15-e-relacion" style="margin-top:20px">¿Quién es para ti?</label>
+      <input class="campo" id="p15-e-relacion" maxlength="40" placeholder="Por ejemplo: hermana">
+      <label class="etiqueta" for="p15-e-telefono" style="margin-top:20px">Su teléfono</label>
+      <input class="campo" id="p15-e-telefono" type="tel" inputmode="tel" maxlength="30">
+      <p class="suave" id="p15-e-mensaje" role="status" hidden style="margin-top:12px"></p>
+      <div class="botones" style="margin-top:20px">
+        <button class="boton" type="submit">Guardar</button>
+        <button class="boton secundario" type="button" id="p15-e-cancelar">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Desplegable, como "Tus huchas": cerrado hasta que Javi lo abre. -->
+  <button class="desplegable" id="p15-circulo-boton" type="button" aria-expanded="false" aria-controls="p15-circulo-caja">
+    <span>¿Quién recibe tus avisos?</span><span class="flecha" aria-hidden="true">▾</span>
+  </button>
+  <div id="p15-circulo-caja" hidden>
+    <p class="suave" style="font-size:18px;margin-bottom:16px">Puedes elegir a varias personas. Toca para marcar o quitar.</p>
+    <div class="botones" id="p15-circulo"></div>
+  </div>
+  <form id="p15-form" class="tarjeta" autocomplete="off" novalidate>
+    <label class="etiqueta" for="p15-nueva">Alguien nuevo: ¿cómo se llama?</label>
+    <input class="campo" id="p15-nueva" maxlength="60" placeholder="Por ejemplo: Marta" required>
+    <label class="etiqueta" for="p15-telefono" style="margin-top:28px">Su teléfono (si quieres)</label>
+    <input class="campo" id="p15-telefono" type="tel" inputmode="tel" maxlength="30" placeholder="Por ejemplo: 600 000 102">
+    <p class="suave" id="p15-mensaje" role="status" hidden style="margin-top:16px"></p>
+    <div class="botones" style="margin-top:24px">
+      <button class="boton" type="submit">Añadir a esta persona</button>
+    </div>
+  </form>
+  <div class="botones"><a class="boton secundario" href="#1">Listo</a></div>
+</section>
+
+<!-- 14 · Cómo suena Noa: velocidad. Se guarda en este móvil, para quien lo usa. -->
+<section class="pantalla" data-pantalla="14" hidden>
+  <a class="volver" href="#1">← Volver</a>
+  <h1 class="titulo">Ajustes</h1>
+  <h2 class="titulo-seccion">La voz de Noa</h2>
+  <div class="tarjeta">
+    <p class="etiqueta">¿Qué velocidad?</p>
+    <div class="opciones" role="group" aria-label="Velocidad de Noa">
+      <button class="boton secundario" type="button" data-ritmo="despacio" aria-pressed="false">Más despacio</button>
+      <button class="boton secundario" type="button" data-ritmo="normal" aria-pressed="false">Normal</button>
+      <button class="boton secundario" type="button" data-ritmo="rapido" aria-pressed="false">Más rápido</button>
+    </div>
+    <p class="suave" id="p14-nota" style="margin-top:20px"></p>
+  </div>
+  <div class="botones">
+    <button class="boton" type="button" id="p14-probar">Probar la voz</button>
+  </div>
+
+  <h2 class="titulo-seccion">Mi banco</h2>
+  <div class="botones">
+    <a class="boton secundario" href="/demo/banco" id="p14-banco">Volver al banco</a>
+    <a class="boton secundario" href="#1">Listo</a>
+  </div>
+</section>
+
+<!-- Solo para la demo: botón invisible abajo a la derecha (pantallas 1, 3 y 4).
+     Antes de pagar: hace como si Javi pagara en la taquilla con su tarjeta (→ pantalla 4).
+     Después de pagar (pantallas 1 y 4): lleva a la foto del documento (→ pantalla 5).
+     Después del documento (pantalla 1): lleva a la pausa para pensar (→ pantalla 8).
+     Lo pulsa quien presenta, nunca la IA. -->
+<button class="escondido" id="simular-pago" aria-label="Simular pago (demo)" hidden></button>
+<!-- Igual, en la pantalla 5: hace como si Javi hubiera hecho la foto (sin abrir la cámara). -->
+<button class="escondido" id="simular-foto" aria-label="Simular foto (demo)" hidden></button>
+
+<!-- Popup de aviso: un pago que no se puede (no llega, cantidad imposible) o que pasa de 1.000 € hoy -->
+<dialog class="caja-aviso popup" id="popup" aria-labelledby="popup-titulo">
+  <p class="titulo-aviso" id="popup-titulo"><span data-icono="aviso"></span><span id="popup-titulo-texto"></span></p>
+  <p class="popup-texto" id="popup-texto"></p>
+  <form method="dialog"><button class="boton aviso">Entendido</button></form>
+</dialog>
+
+<script type="module">
+const P = "javi";
+const api = (r, o) => fetch(`/api/personas/${P}/${r}`, o).then(async x => {
+  if (x.ok) return x.json();
+  const b = await x.json().catch(() => ({}));   // si el backend no lo deja (límites), trae la frase para Javi
+  throw new Error(b.texto_lectura_facil || "No he podido hacerlo. Prueba otra vez.");
+});
+const post = (r, b) => api(r, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(b)});
+const $ = id => document.getElementById(id);
+// Popup de aviso (en vez de alert): se ve como la app y Noa lo lee. Se cumple al pulsar "Entendido".
+function popup(texto, titulo = "No se puede") {
+  $("popup-titulo-texto").textContent = titulo;
+  $("popup-texto").textContent = texto;
+  if (!$("popup").open) $("popup").showModal();
+  if (!conv) decir(texto);
+  return new Promise(ok => $("popup").addEventListener("close", ok, {once: true}));
+}
+// En pantalla, cada frase va en su línea: sin punto final (inés, 8 nov). Noa sí los usa al hablar.
+const sinPunto = s => s.replace(/\.\s*$/, "");
+// Como el backend: "4.800 €", "12,50 €", "90 €".
+// centimos = true: "210,00 €", como lo enseña el banco. Si no, "210 €" (más fácil de leer en las frases).
+const euros = (n, centimos) => `${Number(n).toLocaleString("de-DE", {minimumFractionDigits: centimos || n % 1 ? 2 : 0, maximumFractionDigits: 2})} €`;
+// El texto que viene del backend (o de una foto) nunca se mete en la página como HTML.
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
+const pct = (a, b) => `${Math.max(0, Math.min(100, b ? a / b * 100 : 0))}%`;
+
+// ---------- Pictogramas (iconos Lucide; en la versión final, ARASAAC) ----------
+const ICONOS = {
+  persona: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  ajustes: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  hucha: '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><path d="M16 11h.01"/>',
+  micro: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/>',
+  entrada: '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
+  bolsa: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+  hecho: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+  coche: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+  documento: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
+  enviar: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+  casa: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  comida: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+  luz: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  bus: '<path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>',
+  aviso: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  // Dibujos de las compras (pantalla 12 "Mis compras").
+  cerveza: '<path d="M17 11h1a3 3 0 0 1 0 6h-1"/><path d="M9 12v6"/><path d="M13 12v6"/><path d="M14 7.5c-1 0-1.44.5-3 .5s-2-.5-3-.5-1.72.5-2.5.5a2.5 2.5 0 0 1 0-5c.78 0 1.57.5 2.5.5S9.44 2 11 2s2 1.5 3 1.5 1.72-.5 2.5-.5a2.5 2.5 0 0 1 0 5c-.78 0-1.5-.5-2.5-.5Z"/><path d="M5 8v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/>',
+  palomitas: '<path d="M18 8a2 2 0 0 0 0-4 2 2 0 0 0-4 0 2 2 0 0 0-4 0 2 2 0 0 0-4 0 2 2 0 0 0 0 4"/><path d="M10 22 9 8"/><path d="m14 22 1-14"/><path d="M20 8c.5 0 .9.4.8 1l-2.6 12c-.1.5-.7 1-1.2 1H7c-.6 0-1.1-.4-1.2-1L3.2 9c-.1-.6.3-1 .8-1Z"/>',
+  tijeras: '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
+  camiseta: '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>',
+  regalo: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+  musica: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  movil: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  cubiertos: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+  cafe: '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
+  libro: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>',
+  pastilla: '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>',
+};
+
+// Qué dibujo le toca a cada compra, por las palabras de su nombre. Si no se reconoce: una bolsa.
+const DIBUJOS = [
+  [/entrada|concierto|teatro|partido|cine|pel[ií]cula/, "entrada"],
+  [/palomitas/, "palomitas"],
+  [/\bbar\b|cerveza|ca[ñn]a|copas|terraza/, "cerveza"],
+  [/peluquer|corte de pelo|barber/, "tijeras"],
+  [/camiseta|ropa|pantal|sudadera|chaqueta|abrigo|vestido|camisa|jersey/, "camiseta"],
+  [/regalo/, "regalo"],
+  [/m[uú]sica|disco|auriculares|cascos/, "musica"],
+  [/m[oó]vil|tel[eé]fono|recarga/, "movil"],
+  [/restaurante|comida|cena|pizza|hamburgues|men[uú]|kebab/, "cubiertos"],
+  [/caf[eé]|desayuno|merienda/, "cafe"],
+  [/libro|c[oó]mic|revista/, "libro"],
+  [/farmacia|medicin|pastilla/, "pastilla"],
+  [/autob[uú]s|metro|tren|transporte|abono/, "bus"],
+  [/multa|taxi|gasolina|coche/, "coche"],
+  [/bizum|enviar/, "enviar"],
+];
+const dibujoDe = concepto => DIBUJOS.find(([palabras]) => palabras.test(concepto.toLowerCase()))?.[1] ?? "bolsa";
+
+// Lo que Javi ha preguntado (lo usan las pantallas 2, 3 y 4).
+const estado = {pregunta: null, respuesta: null, pensadas: []};
+const icono = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS[n]}</svg>`;
+const pintarIconos = (raiz = document) => raiz.querySelectorAll("[data-icono]").forEach(e => e.innerHTML = icono(e.dataset.icono));
+
+// ---------- Navegación: una pantalla cada vez, /demo#1 … /demo#8 ----------
+const AL_ENTRAR = {};
+function mostrar() {
+  const n = location.hash.slice(1) || "1";
+  document.querySelectorAll(".pantalla").forEach(s => s.hidden = s.dataset.pantalla !== n);
+  window.scrollTo(0, 0);
+  $("simular-pago").hidden = !["1", "3", "4"].includes(n);
+  $("simular-foto").hidden = n !== "5";
+  AL_ENTRAR[n]?.();
+}
+window.addEventListener("hashchange", mostrar);
+
+// ---------- 1 · Inicio de Javi ----------
+// "Este mes te quedan" = lo que queda en la hucha "Para tus cosas" (id mis_cosas, la misma que usa evaluar_compra).
+AL_ENTRAR["1"] = async (huchasAbiertas = false) => {
+  const d = await api("presupuesto");
+  const fecha = new Date();   // la fecha de hoy de verdad, la del móvil
+  const texto = fecha.toLocaleDateString("es-ES", {weekday: "long", day: "numeric", month: "long"});
+  $("p1-fecha").textContent = texto[0].toUpperCase() + texto.slice(1);
+  $("p1-dia-fin").textContent = new Date(fecha.getFullYear(), fecha.getMonth() + 1, 0).getDate();
+
+  const h = d.huchas.find(x => x.id === "mis_cosas") ?? d.huchas[0];
+  // Un número negativo no es lectura fácil: se dice "has gastado de más" y la cifra en positivo.
+  $("p1-quedan-texto").textContent = h.quedan < 0 ? "Este mes has gastado de más" : "Este mes te quedan";
+  const [entero, centimos] = euros(Math.abs(h.quedan), true).split(",");  // solo cifras: seguro como HTML
+  $("p1-quedan").innerHTML = `${entero}<span class="centimos">,${centimos}</span>`;
+  $("p1-barra").style.width = pct(h.quedan, h.limite_mensual);
+  $("p1-limite").textContent = euros(h.limite_mensual, true);  // lo que tiene la hucha al empezar el mes
+
+  // Pagos fijos (alquiler, luz...). Pagado: verde con ✓. Por pagar: blanco con borde y el día.
+  // Al tocar uno se ve el detalle en lectura fácil. Willo no paga nada: lo paga el banco solo.
+  const {pagos} = await api("pagos_del_mes").catch(() => ({pagos: []}));
+  $("p1-pagos-tarjeta").hidden = !pagos.length;
+  $("p1-pago-detalle").hidden = true;
+  $("p1-pagos").innerHTML = pagos.map((p, i) => `
+    <button type="button" class="pago${p.pagado ? "" : " pendiente"}" data-i="${i}" aria-expanded="false">
+      <span data-icono="${ICONOS[p.pictograma] ? p.pictograma : "hecho"}"></span>${mayuscula(sinArticulo(p.corto))}${p.pagado
+        ? '<span class="pago-check" data-icono="hecho" aria-label="pagado"></span>'
+        : ` · día ${p.dia}`}
+    </button>`).join("");
+  pintarIconos($("p1-pagos-tarjeta"));
+  $("p1-pagos").querySelectorAll(".pago").forEach(b => b.onclick = () => {
+    const p = pagos[b.dataset.i], abierto = b.getAttribute("aria-expanded") === "true";
+    $("p1-pagos").querySelectorAll(".pago").forEach(x => x.setAttribute("aria-expanded", "false"));
+    $("p1-pago-detalle").hidden = abierto;
+    if (abierto) return;
+    b.setAttribute("aria-expanded", "true");
+    const frases = [p.concepto, euros(p.importe)].concat(p.pagado
+      ? [`Ya está pagado. Se pagó el día ${p.dia}`]
+      : [`Se paga solo el día ${p.dia}`, "El dinero ya está guardado"]);
+    $("p1-pago-detalle").innerHTML = frases.map(f => `<p>${f}</p>`).join("");
+  });
+
+  // Cuántas cosas ha decidido comprar y aún no ha pagado (pantalla 12).
+  const compras = await api("compras").catch(() => ({pendientes: []}));
+  $("p1-compras").textContent = compras.pendientes.length
+    ? `Mis compras (${compras.pendientes.length} sin pagar)` : "Mis compras";
+
+  const metas = await api("metas").catch(() => []);
+  $("p1-huchas-titulo").textContent = `Tus huchas (${metas.length})`;
+  const tienes = Math.max(h.quedan, 0);
+  $("p1-huchas").innerHTML = metas.map(m => `
+    <div class="tarjeta hucha" data-meta="${esc(m.id)}">
+      <div class="hucha-fila">
+        <span class="picto" data-icono="hucha"></span>
+        <div>
+          <p class="nombre">${esc(m.nombre)}</p>
+          <p class="suave" style="margin-top:8px">${euros(m.ahorrado)} de ${euros(m.importe)}</p>
+          <div class="barra"><span style="width:${pct(m.ahorrado, m.importe)}"></span></div>
+        </div>
+      </div>
+      ${m.falta > 0 ? `
+      <button class="boton secundario meter-abrir" type="button">Meter dinero</button>
+      <form class="meter" hidden novalidate>
+        <label class="meter-pregunta" for="meter-${esc(m.id)}">¿Cuánto dinero metes?</label>
+        <p class="suave">Te quedan ${euros(tienes)} para tus cosas</p>
+        <div class="campo-euros">
+          <input id="meter-${esc(m.id)}" type="text" inputmode="decimal" autocomplete="off" placeholder="0">
+          <span aria-hidden="true">€</span>
+        </div>
+        <div class="meter-error" role="alert" hidden></div>
+        <div class="botones">
+          <button class="boton" type="submit">Meter en la hucha</button>
+          <button class="boton secundario meter-cancelar" type="button">Cancelar</button>
+        </div>
+      </form>` : `<p class="suave meter-llena">Ya tienes todo el dinero</p>`}
+    </div>`).join("");
+  pintarIconos($("p1-huchas"));
+  // Las huchas están cerradas: Javi las abre con un toque (y se cierran al volver a pulsar).
+  const abrirHuchas = abiertas => {
+    $("p1-huchas").hidden = !abiertas;
+    $("p1-huchas-boton").setAttribute("aria-expanded", String(abiertas));
+  };
+  abrirHuchas(huchasAbiertas);
+  $("p1-huchas-boton").onclick = () => abrirHuchas($("p1-huchas").hidden);
+  $("p1-huchas").querySelectorAll(".hucha").forEach(t => prepararMeter(t, metas.find(m => m.id === t.dataset.meta), tienes));
+};
+
+// Meter dinero en una hucha: sale de "Para tus cosas". Nunca más de lo que te queda
+// ni más de lo que le falta a la hucha. El backend lo vuelve a comprobar.
+function prepararMeter(tarjeta, meta, tienes) {
+  const abrir = tarjeta.querySelector(".meter-abrir"), form = tarjeta.querySelector(".meter");
+  if (!abrir) return;
+  const input = form.querySelector("input"), error = form.querySelector(".meter-error");
+  const fallo = frases => {
+    error.innerHTML = frases.map(f => `<p>${esc(sinPunto(f))}</p>`).join("");
+    error.hidden = false;
+    input.setAttribute("aria-invalid", "true");
+  };
+  abrir.onclick = () => {
+    abrir.hidden = true; form.hidden = false; error.hidden = true;
+    input.value = ""; input.removeAttribute("aria-invalid"); input.focus();
+  };
+  form.querySelector(".meter-cancelar").onclick = () => { form.hidden = true; abrir.hidden = false; abrir.focus(); };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const importe = Math.round(parseFloat(input.value.replace(",", ".")) * 100) / 100;
+    if (!(importe > 0)) return fallo(["Escribe cuánto dinero quieres meter"]);
+    if (importe > tienes) return fallo([`Este mes te quedan ${euros(tienes)}`, `No puedes meter ${euros(importe)}`]);
+    if (importe > meta.falta) return fallo([`A esta hucha solo le faltan ${euros(meta.falta)}`]);
+    const boton = form.querySelector("[type=submit]");
+    boton.disabled = true;
+    try {
+      const r = await fetch(`/api/personas/${P}/metas/${encodeURIComponent(meta.id)}/meter`, {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({importe})});
+      const datos = await r.json();
+      if (!r.ok) return fallo([typeof datos.detail === "string" ? datos.detail : "No se ha podido meter el dinero"]);
+      await AL_ENTRAR["1"](true);   // vuelve a pintar el inicio: baja "Este mes te quedan" y sube la hucha
+      $("p1-huchas").querySelector(`[data-meta="${CSS.escape(meta.id)}"]`)?.scrollIntoView({block: "nearest"});
+    } catch {
+      fallo(["No se ha podido meter el dinero", "Prueba otra vez"]);
+    } finally {
+      boton.disabled = false;
+    }
+  };
+}
+
+// ---------- 2 · Hablando con Noa ----------
+// Noa: Gemini entiende lo que dice Javi, razona con las herramientas de Willo y contesta con su voz
+// (SDK propio en /sdk/noa.js, que habla con la API). Noa explica; aquí no se paga nada.
+// Con lo que Javi dice, la pantalla saca el importe y el concepto y pide las cuentas
+// al backend (evaluar_compra). Las cuentas las hace el código, nunca la IA.
+let conv = null;
+let sesionVoz = 0;   // sube cada vez que se abre o se para la voz: así no quedan conversaciones sueltas
+
+function entenderPregunta(texto) {
+  const num = texto.match(/(\d+(?:[.,]\d+)?)\s*(?:€|euros?)/i);
+  if (!num) return null;
+  const cosa = texto.match(/(?:comprar(?:me)?|en)\s+((?:el|la|los|las|un|una|unos|unas)\s+[^?¿.,]+?|[^?¿.,\d]+?)\s*(?:[?¿.,]|$)/i);
+  return {texto, importe: parseFloat(num[1].replace(",", ".")), concepto: cosa ? cosa[1].replace(/\s+(?:de|por)\s+\d.*$/i, "") : "esto"};
+}
+
+async function oido(texto) {
+  $("p2-oido").textContent = `«${texto}»`;
+  if (conv) return;   // con Noa conectada, las cifras llegan por la herramienta evaluar_compra
+  const q = entenderPregunta(texto);
+  if (!q) return;
+  estado.pregunta = q;
+  estado.respuesta = await post("evaluar_compra", {importe: q.importe, concepto: q.concepto});
+}
+
+// Si la voz no está lista (sin clave de Gemini o sin micrófono), la demo sigue:
+// se escribe la frase del guion poco a poco, como si Noa la oyera.
+async function frasePorDefecto() {
+  const frase = "¿Puedo comprar la entrada del concierto? Cuesta 45 euros.";
+  const palabras = frase.split(" ");
+  for (let i = 1; i <= palabras.length; i++) {
+    if (location.hash !== "#2") return;
+    $("p2-oido").textContent = `«${palabras.slice(0, i).join(" ")}»`;
+    await new Promise(r => setTimeout(r, 220));
+  }
+  await oido(frase);
+  // Sin voz no hay Noa que conteste: tras una pausa corta, se pasa sola a la respuesta (pantalla 3).
+  await new Promise(r => setTimeout(r, 1200));
+  if (location.hash === "#2" && estado.respuesta) location.hash = "#3";
+}
+
+// Corta la conversación con Noa. No espera más de 1 segundo: si la red tarda en
+// cerrar, la pantalla sigue igual (si no, el botón "Parar" parecía no hacer nada).
+// Micro de Noa: se enciende y se apaga con un toque. Apagado, Noa no oye nada (útil con ruido o gente).
+function pintarMicro() {
+  const apagado = !!estado.microApagado;
+  $("p2-micro").classList.toggle("silencio", apagado);
+  if (apagado) $("p2-micro").classList.remove("activo");
+  $("p2-micro").setAttribute("aria-pressed", String(apagado));
+  $("micro-flotante").classList.toggle("silencio", apagado);
+  $("micro-flotante").setAttribute("aria-pressed", String(apagado));
+  $("micro-flotante-texto").textContent = apagado ? "Micro apagado" : "Micro encendido";
+  $("p2-micro-texto").textContent = apagado ? "Micro apagado. Toca el micro para hablar."
+                                            : "Noa te oye. Toca el micro para silenciarlo.";
+}
+function ponerMicro(apagado) {
+  estado.microApagado = apagado;
+  try { conv?.setMicMuted?.(apagado); } catch (e) { console.warn("Micro:", e); }
+  pintarMicro();
+}
+$("p2-micro").onclick = () => ponerMicro(!estado.microApagado);
+$("micro-flotante").onclick = () => ponerMicro(!estado.microApagado);
+pintarIconos($("micro-flotante"));
+// Solo sale en las pantallas donde se habla con Noa (decidir, documento, estafa), y solo mientras hay
+// conversación. En la 2 está el micro grande; en el inicio, el pago, la cámara y los ajustes no sale.
+const PANTALLAS_CON_NOA = ["#3", "#6", "#7", "#8"];
+setInterval(() => { $("micro-flotante").hidden = !conv || !PANTALLAS_CON_NOA.includes(location.hash); }, 300);
+
+async function pararVoz() {
+  sesionVoz++;
+  estado.irAFoto = false;
+  if (conv) {
+    const c = conv; conv = null;
+    await Promise.race([c.endSession().catch(() => {}), new Promise(r => setTimeout(r, 1000))]);
+  }
+  $("p2-micro").classList.remove("activo");
+}
+
+AL_ENTRAR["2"] = async () => {
+  await pararVoz();   // nunca dos conversaciones a la vez
+  const miSesion = sesionVoz;
+  estado.callado = false;
+  $("p2-error").hidden = true;
+  estado.pregunta = estado.respuesta = null;
+  estado.pensadas = [];   // conversación nueva: Noa empieza sin compras pensadas
+  $("p2-oido").textContent = "…";
+  estado.microApagado = false;   // cada conversación empieza con el micro abierto
+  pintarMicro();
+  $("p2-micro").classList.add("activo");
+  try {
+    const Conversation = await sdkDeNoa();
+    let nueva = null;
+    nueva = await abrirConversacion(Conversation, {
+      api: "/api", persona: P, voz: preferenciasVoz().voz,
+      // Noa llama a la persona por su nombre.
+      dynamicVariables: {nombre: "Javi"},
+      // Herramienta de Noa que corre en esta pantalla: así Noa y la pantalla usan
+      // las mismas cifras. Las cuentas las hace el backend, no la IA.
+      clientTools: {
+        // Memoria de la conversación: las compras que Javi ya ha consultado se mandan en "antes" y el
+        // backend las resta primero. sumar = false (lo decide Noa): "en vez de" lo anterior, no "además".
+        evaluar_compra: async ({importe, concepto, sumar}) => {
+          estado.pregunta = {texto: $("p2-oido").textContent, importe: Number(importe), concepto: concepto || "esto"};
+          if (sumar === false) estado.pensadas = [];
+          try {
+            estado.respuesta = await post("evaluar_compra", {importe: Number(importe), concepto: estado.pregunta.concepto,
+                                                             hucha: "mis_cosas", antes: estado.pensadas});
+          } catch (e) {
+            popup(e.message);   // también en pantalla
+            return JSON.stringify({error: true, texto_lectura_facil: e.message});   // Noa lo dice; no se apunta nada
+          }
+          estado.pensadas = [...estado.pensadas, {concepto: estado.pregunta.concepto, importe: Number(importe)}];
+          estado.dichoNoa = null;
+          estado.esperandoNoa = true;   // la próxima frase de Noa es la explicación de esta compra
+          return JSON.stringify(estado.respuesta);
+        },
+        // Javi pide una hucha nueva por voz ("créame una hucha para una bici de 120 euros").
+        // La crea el backend; Noa solo dice lo que devuelve. Las huchas se ven en el inicio.
+        crear_hucha: async ({nombre, importe}) => {
+          const n = Number(String(importe).replace(",", "."));
+          if (!nombre || !(n > 0)) return "Falta el nombre o cuánto dinero quiere juntar. Pregúntaselo.";
+          try {
+            const m = await post("metas", {nombre: String(nombre), importe: n});
+            return `Hucha creada: ${m.nombre}, para juntar ${euros(m.importe)}. Empieza con 0 €. Las verá en el inicio, en "Tus huchas".`;
+          } catch {
+            return "No he podido crear la hucha. Puede que ya tenga una con ese nombre. Díselo con calma.";
+          }
+        },
+        // Javi quiere que Noa lea un papel o un mensaje: cuando Noa termine de hablar,
+        // se cierra la conversación y se abre la pantalla de la foto (5).
+        abrir_camara: async () => {
+          estado.irAFoto = true;
+          return "La pantalla para hacer la foto se abre cuando termines de hablar.";
+        },
+        // Javi cuenta que alguien le pide dinero (Bizum…). Las REGLAS FIJAS del backend
+        // miden el riesgo. Si no es bajo, se abre la pantalla 8 mientras Noa lo explica.
+        evaluar_pago: async ({destinatario, importe, contexto, telefono}) => {
+          const b = {destinatario: destinatario || "esa persona", importe: Number(importe) || 0.01,
+                     contexto: contexto || ""};
+          if (telefono) b.telefono = telefono;
+          const r = await post("evaluar_riesgo", b);
+          if (r.nivel_riesgo !== "bajo") {
+            estado.bizum = b;
+            estado.riesgo = r;
+            location.hash = "#8";
+          }
+          return JSON.stringify(r);
+        },
+      },
+      onMessage: m => {
+        if (m.source === "user") {
+          estado.nuevoAsunto = true;   // Javi habla otra vez: lo próximo que diga Noa sustituye a lo anterior
+          oido(m.message);
+        } else if (m.source === "ai" && estado.esperandoNoa) {
+          // Noa explica la compra → pantalla 3 con lo que ha dicho ella, palabra por palabra.
+          estado.esperandoNoa = estado.nuevoAsunto = false;
+          estado.dichoNoa = m.message;
+          if (location.hash === "#3") AL_ENTRAR["3"](); else location.hash = "#3";
+        } else if (m.source === "ai" && location.hash === "#3" && estado.dichoNoa
+                   && !estado.dichoNoa.endsWith(m.message)) {
+          // Asunto nuevo: se borra lo anterior. Si no, Noa sigue (o su respuesta llega en trozos): se añade debajo.
+          estado.dichoNoa = estado.nuevoAsunto ? m.message : `${estado.dichoNoa} ${m.message}`;
+          estado.nuevoAsunto = false;
+          AL_ENTRAR["3"]();
+        }
+      },
+      onModeChange: async ({mode}) => {
+        $("p2-micro").classList.toggle("activo", mode === "listening" && !estado.microApagado);
+        if (mode === "listening" && estado.irAFoto) {
+          estado.irAFoto = false;
+          await pararVoz();
+          location.hash = "#5";
+        }
+      },
+      // Si Noa cuelga sola (Javi dice que no necesita nada más), volvemos al inicio.
+      // Si la cortó Javi con el botón, pararVoz ya puso conv = null y no se navega.
+      onDisconnect: () => {
+        if (!nueva || conv !== nueva) return;   // una conversación ya cerrada
+        conv = null;
+        setTimeout(() => { location.hash = "#1"; }, 200);
+      },
+    });
+    // Si Javi pulsó Parar (o salió de la pantalla) mientras Noa se conectaba, se cierra ya.
+    if (miSesion !== sesionVoz) { nueva.endSession().catch(() => {}); return; }
+    conv = nueva;
+    if (estado.microApagado) nueva.setMicMuted?.(true);   // lo apagó mientras se conectaba
+    // Noa no sabe quién hay en el círculo de apoyo: se lo contamos al empezar.
+    // Si no hay nadie, no debe ofrecer "hablar con tu persona de apoyo".
+    const circulo = await api("circulo").catch(() => []);
+    const apoyos = circulo.filter(m => m.nivel >= 1).map(m => `${m.nombre} (${m.relacion})`);
+    conv?.sendContextualUpdate(apoyos.length
+      ? `Círculo de apoyo de Javi: ${apoyos.join(", ")}.`
+      : "Javi no tiene ninguna persona de apoyo en Willo.");
+  } catch (e) {
+    console.info("Modo demo: la voz no está conectada. Se usa la frase del guion.", e);
+    // Para saber por qué falla en un móvil (sin consola): se enseña el motivo en pequeño.
+    $("p2-error").textContent = `Sin voz: ${e?.name || ""} ${e?.message || e}`.trim();
+    $("p2-error").hidden = false;
+    await frasePorDefecto();
+  }
+};
+
+$("p2-parar").onclick = async () => {
+  estado.callado = true;   // Javi ha pedido silencio: la pantalla 3 no habla sola
+  callar();
+  await pararVoz();
+  location.hash = estado.respuesta ? "#3" : "#1";
+};
+window.addEventListener("hashchange", () => {
+  if (location.hash !== "#1") return;
+  pararVoz();
+  estado.bizum = null;   // un Bizum contado a Noa no se queda para la próxima vez
+  if (!estado.avisoBizum) estado.riesgo = null;
+});
+
+// ---------- Cifras dichas por Noa → números ("ciento veinte euros" → "120 €") ----------
+// Noa escribe los números en palabras para que la voz los lea bien. En pantalla, mejor cifras.
+const NUM = {cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7,
+  ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15,
+  "dieciséis": 16, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20,
+  "veintiún": 21, veintiun: 21, veintiuno: 21, veintiuna: 21, "veintidós": 22, veintidos: 22,
+  "veintitrés": 23, veintitres: 23, veinticuatro: 24, veinticinco: 25, "veintiséis": 26, veintiseis: 26,
+  veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50,
+  sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100,
+  doscientos: 200, doscientas: 200, trescientos: 300, trescientas: 300, cuatrocientos: 400,
+  cuatrocientas: 400, quinientos: 500, quinientas: 500, seiscientos: 600, seiscientas: 600,
+  setecientos: 700, setecientas: 700, ochocientos: 800, ochocientas: 800, novecientos: 900, novecientas: 900};
+const PALABRA_NUM = `(?:${Object.keys(NUM).sort((a, b) => b.length - a.length).join("|")}|mil)`;
+const SERIE_NUM = `${PALABRA_NUM}(?:\\s+(?:y\\s+)?${PALABRA_NUM})*`;
+function palabrasANumero(txt) {
+  let total = 0, actual = 0;
+  for (const p of txt.toLowerCase().split(/\s+/)) {
+    if (p === "y") continue;
+    if (p === "mil") { total += (actual || 1) * 1000; actual = 0; }
+    else actual += NUM[p];
+  }
+  return total + actual;
+}
+function cifrasEnNumeros(texto) {
+  return texto
+    .replace(new RegExp(`\\b(${SERIE_NUM})\\s+euros?\\b`, "gi"), (_, n) => `${palabrasANumero(n)} €`)
+    .replace(new RegExp(`\\b(día|días)\\s+(${SERIE_NUM})\\b`, "gi"), (_, d, n) => `${d} ${palabrasANumero(n)}`)
+    .replace(/(\d+) euros?\b/gi, "$1 €");
+}
+
+// ---------- 3 · Respuesta de Noa ----------
+// Todas las cifras vienen de evaluar_compra (backend). Noa explica, no recomienda.
+const sinArticulo = s => s.replace(/^(la|el|los|las|un|una|unos|unas)\s+/i, "");
+const mayuscula = s => s[0].toUpperCase() + s.slice(1);
+
+// ---------- Cómo suena Noa (pantalla 14) ----------
+// Cada persona elige voz (mujer u hombre) y velocidad. Se guarda en su móvil. Con las opciones por
+// defecto (voz de mujer, normal) no se cambia nada: suena la Noa de Gemini tal cual.
+const RITMOS = {despacio: 0.85, normal: 1.0, rapido: 1.15};
+const VOZ_POR_DEFECTO = {voz: "femenina", ritmo: "normal"};
+function preferenciasVoz() {
+  try {
+    const p = JSON.parse(localStorage.getItem("willo_voz") || "{}");
+    return {voz: "femenina", ritmo: RITMOS[p.ritmo] ? p.ritmo : "normal"};
+  } catch { return {...VOZ_POR_DEFECTO}; }
+}
+function guardarPreferenciasVoz(p) { try { localStorage.setItem("willo_voz", JSON.stringify(p)); } catch { /* sin almacenamiento */ } }
+// Lo que se le cambia a Noa al abrir la conversación. Vacío si no se ha tocado nada.
+function ajustesDeVoz() {
+  const p = preferenciasVoz(), tts = {};
+  if (p.ritmo !== "normal") tts.speed = RITMOS[p.ritmo];
+  return Object.keys(tts).length ? {tts} : null;
+}
+// El SDK de Noa (se carga la primera vez). Si la voz no está configurada en el servidor, falla y la demo sigue sin voz.
+let sdkNoa = null;
+async function sdkDeNoa() {
+  const v = await fetch("/api/voz").then(r => r.json()).catch(() => ({}));
+  if (!v.disponible) throw new Error("voz no configurada");
+  sdkNoa ??= import("/sdk/noa.js?v=1").then(m => m.Conversation);
+  return sdkNoa;
+}
+// Abre la conversación con los ajustes de voz. Si no los admite, abre con la voz de siempre.
+async function abrirConversacion(Conversation, opciones) {
+  const ajustes = ajustesDeVoz();
+  if (!ajustes) return Conversation.startSession(opciones);
+  try {
+    return await Conversation.startSession({...opciones, overrides: {...opciones.overrides, ...ajustes}});
+  } catch (e) {
+    console.warn("Sin ajustes de voz:", e);
+    return Conversation.startSession(opciones);
+  }
+}
+
+// Cuando no hay conversación de voz abierta, las pantallas hablan con la voz de Noa (Gemini TTS).
+// Si falla (sin clave o sin internet), habla la voz del navegador.
+let audioNoa = null;
+function callar() {
+  if (audioNoa) { audioNoa.pause(); audioNoa = null; }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+function decirConNavegador(texto) {
+  if (!("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(texto);
+  u.lang = "es-ES"; u.rate = 0.9 * RITMOS[preferenciasVoz().ritmo];
+  speechSynthesis.speak(u);
+}
+async function decir(texto) {
+  callar();
+  if (!texto) return;
+  try {
+    const r = await fetch("/api/voz/decir", {method: "POST", headers: {"Content-Type": "application/json"},
+                                             body: JSON.stringify({texto, voz: preferenciasVoz().voz,
+                                                                   velocidad: RITMOS[preferenciasVoz().ritmo]})});
+    if (!r.ok) throw new Error(r.status);
+    const audio = new Audio(URL.createObjectURL(await r.blob()));
+    audioNoa = audio;
+    audio.onended = () => { if (audioNoa === audio) audioNoa = null; };
+    await audio.play();
+  } catch (e) {
+    decirConNavegador(texto);
+  }
+}
+
+// Pinta lo que dice Noa tocando lo mínimo. Si lo nuevo sigue a lo que ya hay, solo se añaden
+// las frases nuevas (aparecen con un fundido). Si es otro asunto, lo anterior se desvanece y se cambia.
+// Solo se anima la opacidad (la hace la tarjeta gráfica): no gasta batería.
+let pintado = 0;
+function pintarFrases(textos) {
+  const caja = $("p3-frases"), yo = ++pintado;
+  const hay = [...caja.children].map(p => p.textContent);
+  // Mientras se desvanece lo anterior, todo lo que llega va al texto nuevo.
+  const sigue = !caja.classList.contains("saliendo") && hay.every((t, i) => t === textos[i]);
+  const poner = desde => caja.append(...textos.slice(desde).map(t => {
+    const p = document.createElement("p");
+    p.textContent = t;   // textContent: lo que dice Noa nunca entra como HTML
+    return p;
+  }));
+  if (sigue) return poner(hay.length);
+  caja.classList.add("saliendo");
+  setTimeout(() => {
+    if (yo !== pintado) return;   // ya ha llegado otro texto: lo pinta esa llamada
+    caja.replaceChildren();
+    caja.classList.remove("saliendo");
+    poner(0);
+  }, 250);
+}
+
+AL_ENTRAR["3"] = async () => {
+  // Lo que ha dicho Noa, sin las marcas de tono ([cálido]) y una frase por línea.
+  const dichoNoa = () => cifrasEnNumeros(estado.dichoNoa)
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/\s+([,.:;!?])/g, "$1")   // sin la marca de tono no queda "Vale , las…"
+    .replace(/\s{2,}/g, " ")
+    .split(/(?<=[.!?])\s+/)
+    .map(f => f.trim())
+    .filter(f => f && !/^tú decides\.?$/i.test(f));   // "Tú decides." ya sale en grande
+  // Sin ninguna compra consultada (Noa solo saluda o habla de otra cosa): solo lo que dice Noa,
+  // sin cosa, sin barras y sin "Tú decides". Nunca una compra de ejemplo.
+  const hayCompra = Boolean(estado.respuesta);
+  ["p3-cosa-tarjeta", "p3-comparar", "p3-tu-decides"].forEach(id => $(id).hidden = !hayCompra);
+  if (!hayCompra) {
+    if (!(conv && estado.dichoNoa)) { location.hash = "#1"; return; }
+    pintarFrases(dichoNoa());
+    return;
+  }
+  const q = estado.pregunta, r = estado.respuesta;
+  const corto = q.concepto.replace(/\s+del?\s.*$/i, "");  // "la entrada del concierto" → "la entrada"
+  $("p3-cosa").textContent = mayuscula(sinArticulo(q.concepto));
+  $("p3-cuesta").textContent = `Cuesta ${euros(r.importe)}`;
+  $("p3-picto").dataset.icono = /entrada/i.test(q.concepto) ? "entrada" : "bolsa";
+  pintarIconos(document.querySelector("[data-pantalla=\"3\"]"));
+
+  const frases = [r.pensado_antes ? `Con lo que has pensado antes, te quedan ${euros(r.quedan_antes)}.`
+                                  : `Este mes te quedan ${euros(r.quedan_antes)}.`];
+  if (r.alcanza) {
+    frases.push(`Si compras ${corto}, te quedan ${euros(r.quedan_despues)}.`);
+  } else {
+    frases.push(`Cuesta ${euros(r.importe)}.`, `Te faltan ${euros(-r.quedan_despues)}.`);
+  }
+  // La comida tiene su propia hucha: el backend lo dice para que Javi no piense que se queda sin comer.
+  if (r.frase_comida) frases.push(r.frase_comida);
+  // Con Noa conectada, la pantalla muestra lo que Noa ha dicho de verdad (sin las marcas
+  // de tono como [cálido]). Sin Noa, las frases de arriba, que lee la voz del navegador.
+  if (conv && estado.dichoNoa) {
+    frases.length = 0;
+    frases.push(...dichoNoa());
+  }
+  pintarFrases(frases);   // con su puntuación (puntos, comas, dos puntos), tal como habla Noa
+
+  // Escala de las barras: lo que tiene la hucha cada mes.
+  const h = (await api("presupuesto")).huchas.find(x => x.id === r.hucha);
+  const total = h?.limite_mensual || r.quedan_antes;
+  $("p3-ahora-texto").textContent = `${r.pensado_antes ? "Con lo de antes" : "Ahora"}: ${euros(r.quedan_antes)}`;
+  $("p3-despues-texto").textContent = `Después: ${euros(Math.max(r.quedan_despues, 0))}`;
+  $("p3-ahora-barra").style.width = pct(r.quedan_antes, total);
+  $("p3-despues-barra").style.width = pct(r.quedan_despues, total);
+
+  estado.textoNoa = [...frases, "Tú decides."].join(" ");
+  if (!conv && !estado.callado) decir(estado.textoNoa);   // sin el agente de voz, habla el navegador
+};
+
+$("p3-escuchar").onclick = async () => { await pararVoz(); decir(estado.textoNoa); };
+$("p3-entendido").onclick = () => { pararVoz(); callar(); };
+
+// ---------- 4 · Aviso de pago ----------
+// Javi paga él mismo en la taquilla. En la demo lo simula el botón invisible: apunta la compra
+// con POST /decisiones (decision "comprar"). El backend resta el gasto de la hucha y avisa a
+// quien Javi eligió (Ana). Si la compra ya estaba apuntada (p. ej. por Noa), no se apunta dos veces.
+// "La entrada del concierto" y "entrada del concierto" son la misma compra.
+const mismaCosa = (a, b) => sinArticulo(a.trim().toLowerCase()) === sinArticulo(b.trim().toLowerCase());
+// Lo que ve Javi en el aviso es lo que él dijo que iba a comprar ("entrada del concierto", "zapatillas"…).
+const queCompra = concepto => mayuscula(sinArticulo(concepto.trim()));
+
+$("simular-pago").onclick = async () => {
+  // La esquina secreta sigue el guion: pantalla 4 → foto del documento (pantalla 5).
+  if (location.hash === "#4") { location.hash = "#5"; return; }
+  const q = estado.pregunta;
+  if (!q) return;   // aún no ha consultado ninguna compra: no hay nada que pagar
+  // "Ya apuntada" = ya pagada. Si solo la había decidido (está en "Quiero comprar"),
+  // ahora la paga: el backend la pasa a pagado y el dinero baja una sola vez.
+  const yaApuntada = (await api("compras")).pagadas.some(c =>
+    mismaCosa(c.concepto, q.concepto) && c.importe === q.importe);
+  // En la pantalla 1 después de pagar, la esquina lleva a la parte 2 del guion (pantalla 5),
+  // y después del documento, a la parte 3 (pantalla 8).
+  if (yaApuntada && (location.hash === "#1" || location.hash === "")) {
+    location.hash = (await documentoHecho()) ? "#8" : "#5";
+    return;
+  }
+  let avisados = [];
+  if (!yaApuntada) {
+    let r;
+    try {
+      r = await post("decisiones", {
+        concepto: q.concepto, importe: q.importe, decision: "comprar",
+        palabras_persona: `Pagado con tarjeta: ${sinArticulo(q.concepto.trim())}`, compartir: true, pagado: true,
+      });
+    } catch (e) { popup(e.message); return; }   // sin saldo o cantidad imposible: no se apunta
+    avisados = r.avisados;
+  } else {
+    avisados = (await api("avisos")).filter(a => a.tipo === "decision").map(a => a.para_nombre);
+  }
+  estado.pago = {...q, avisados};
+  location.hash = "#4";
+};
+
+AL_ENTRAR["4"] = async () => {
+  const pago = estado.pago;
+  if (!pago) { location.hash = "#1"; return; }   // abierto sin haber pagado nada
+  $("p4-pagado").textContent = "Pago confirmado";
+  $("p4-donde").textContent = `${euros(pago.importe)} · ${queCompra(pago.concepto)}. El banco ha visto tu pago.`;
+  const ven = pago.avisados.filter(n => confianzas.includes(n));
+  $("p4-nota").textContent = ven.length
+    ? `${ven.join(" y ")} ${ven.length > 1 ? "ven" : "ve"} este pago porque tú lo elegiste.`
+    : "Nadie más ve este pago.";
+  const h = (await api("presupuesto")).huchas.find(x => x.id === "mis_cosas");
+  $("p4-quedan").textContent = `${euros(h.quedan)} este mes`;
+  $("p4-barra").style.width = pct(h.quedan, h.limite_mensual);
+};
+
+// ---------- 5 · Hacer foto a un documento ----------
+// La foto va al backend (POST /documentos/leer), que la lee con Gemini y devuelve siempre el mismo
+// formato (ver contrato-endpoints.md). Ni el backend ni la pantalla guardan la foto.
+// Las frases de Noa las escribe el backend: aquí solo se enseñan.
+
+// Solo para el botón escondido "simular foto" (demo sin cámara). Mismo formato que el backend.
+const DOCUMENTO_DEMO = {
+  tipo: "multa", titulo: "Multa de aparcamiento", remitente: "Ayuntamiento", importe: 90,
+  fecha_limite: "2026-12-20", accion: "pagar", telefono: null, texto_mensaje: null,
+  sospechoso: false, motivo_sospecha: null, senales: [], pictograma: "coche",
+  texto_lectura_facil: "He leído: multa de aparcamiento. 90 €. Hay que pagar antes del 20 de diciembre. ¿Es correcto?",
+};
+
+function mensajeP5(texto) {
+  $("p5-mensaje").textContent = texto || "";
+  $("p5-mensaje").hidden = !texto;
+}
+
+// La foto se hace más pequeña aquí, en el móvil, antes de mandarla: llega antes y Gemini la lee igual de bien.
+// Lado largo de 1568 píxeles como mucho. Si el navegador no sabe, se manda tal cual.
+const LADO_MAXIMO = 1568;
+async function reducirFoto(foto) {
+  try {
+    const img = await createImageBitmap(foto, {imageOrientation: "from-image"});
+    const escala = Math.min(1, LADO_MAXIMO / Math.max(img.width, img.height));
+    if (escala === 1 && foto.size < 4_000_000 && ["image/jpeg", "image/png", "image/webp"].includes(foto.type)) return foto;
+    const lienzo = document.createElement("canvas");
+    lienzo.width = Math.round(img.width * escala);
+    lienzo.height = Math.round(img.height * escala);
+    lienzo.getContext("2d").drawImage(img, 0, 0, lienzo.width, lienzo.height);
+    img.close?.();
+    const blob = await new Promise(ok => lienzo.toBlob(ok, "image/jpeg", 0.85));
+    return blob ? new File([blob], "foto.jpg", {type: "image/jpeg"}) : foto;
+  } catch {
+    return foto;
+  }
+}
+
+async function leerDocumento(foto) {
+  const datos = new FormData();
+  datos.append("foto", await reducirFoto(foto));
+  const r = await fetch(`/api/personas/${P}/documentos/leer`, {method: "POST", body: datos});
+  const cuerpo = await r.json().catch(() => ({}));
+  if (r.ok) return cuerpo;
+  if (r.status === 503) {  // sin GEMINI_API_KEY (p. ej. alguien que la prueba en su ordenador): la demo sigue con la multa de ejemplo
+    mensajeP5("Modo demo: sin clave de Gemini no puedo leer tu foto. Te enseño una multa de ejemplo.");
+    await new Promise(ok => setTimeout(ok, 3000));
+    return {...DOCUMENTO_DEMO};
+  }
+  // 422 (foto mala) y 415 (no es una foto) traen la frase de Noa. Para lo demás, una frase nuestra.
+  throw new Error(cuerpo.texto_lectura_facil || "Ahora no puedo leer documentos. Prueba otra vez en un rato.");
+}
+
+let leyendo = false;
+async function fotoElegida(e) {
+  const foto = e.target.files?.[0];
+  e.target.value = "";            // la pantalla tampoco se queda con la foto
+  if (!foto || leyendo) return;
+  leyendo = true;
+  mensajeP5("Noa está leyendo…");
+  try {
+    estado.documento = await leerDocumento(foto);
+    mensajeP5("");
+    location.hash = "#6";
+  } catch (err) {
+    mensajeP5(err.message);
+    if (!conv) decir(err.message);
+  } finally {
+    leyendo = false;
+  }
+}
+$("p5-camara").onchange = fotoElegida;
+$("p5-galeria").onchange = fotoElegida;
+$("simular-foto").onclick = () => { estado.documento = {...DOCUMENTO_DEMO}; location.hash = "#6"; };
+
+AL_ENTRAR["5"] = () => {
+  mensajeP5("");
+  $("p5-contactos").hidden = !("contacts" in navigator && "select" in navigator.contacts);
+};
+
+// Javi elige en su agenda qué contactos compartir (Chrome en Android). Solo nombre y número.
+// Sirven para saber si quien pide dinero es alguien que conoce. Nunca van a la IA.
+$("p5-contactos").onclick = async () => {
+  try {
+    const elegidos = await navigator.contacts.select(["name", "tel"], {multiple: true});
+    const contactos = elegidos.flatMap(c => (c.tel || []).map(tel =>
+      ({nombre: c.name?.[0] || "Sin nombre", telefono: tel})));
+    if (!contactos.length) return;
+    mensajeP5((await post("contactos", {contactos})).texto_lectura_facil);
+  } catch {
+    mensajeP5("No he podido guardar los contactos.");
+  }
+};
+
+// ---------- Noa en los documentos (pantallas 6 y 7) ----------
+// Con un documento leído, la pantalla abre una conversación con Noa (sin saludo) y le pasa
+// lo que ha leído Willo. Noa lo dice con su voz y Javi le puede contestar o preguntar.
+// Los datos y las cuentas siguen viniendo del backend: Noa solo los explica.
+// Si la voz no está disponible, devuelve false y la pantalla usa decir().
+async function noaDice(textoParaNoa) {
+  if (conv) {
+    try { conv.sendUserMessage(textoParaNoa); return true; } catch { return false; }
+  }
+  await pararVoz();
+  const miSesion = sesionVoz;
+  try {
+    const Conversation = await sdkDeNoa().catch(() => null);
+    if (!Conversation) return false;
+    let nueva = null;
+    nueva = await abrirConversacion(Conversation, {
+      api: "/api", persona: P, voz: preferenciasVoz().voz,
+      dynamicVariables: {nombre: "Javi"},
+      overrides: {agent: {firstMessage: ""}},   // sin "Hola, soy Noa": va directa al documento
+      clientTools: {
+        // Javi contesta por voz "sí, está bien" o "no, está mal": la pantalla 6 hace lo mismo que los botones.
+        responder_documento: async ({correcto}) => {
+          if (location.hash === "#6") setTimeout(() => $(correcto ? "p6-si" : "p6-no").click(), 1500);
+          return correcto ? "Javi dice que es correcto. Ahora Willo hace las cuentas." : "Javi dice que está mal. Se abre la cámara otra vez.";
+        },
+        abrir_camara: async () => {
+          setTimeout(() => { location.hash = "#5"; }, 2500);
+          return "Se abre la cámara.";
+        },
+      },
+      onDisconnect: () => { if (nueva && conv === nueva) conv = null; },
+    });
+    if (miSesion !== sesionVoz) { nueva.endSession().catch(() => {}); return false; }
+    conv = nueva;
+    conv.sendUserMessage(textoParaNoa);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ---------- 6 · ¿Es correcto? ----------
+// Regla: los datos leídos NO se usan hasta que Javi confirma. Solo "Sí, es correcto" marca
+// el documento como confirmado; la pantalla 7 no hace cuentas sin esa confirmación.
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+               "septiembre", "octubre", "noviembre", "diciembre"];
+const fechaLarga = iso => { const [, m, d] = iso.split("-").map(Number); return `${d} de ${MESES[m - 1]}`; };
+
+// Enseña una fila (etiqueta + dato) solo si hay dato.
+function fila(id, etiqueta, valor) {
+  $(`p6-et-${id}`).textContent = etiqueta;
+  $(`p6-${id}`).textContent = valor ?? "";
+  $(`p6-et-${id}`).hidden = $(`p6-${id}`).hidden = valor == null || valor === "";
+}
+
+AL_ENTRAR["6"] = () => {
+  if (!estado.documento) estado.documento = {...DOCUMENTO_DEMO};  // abierto directo: datos de la demo
+  const d = estado.documento;
+  d.confirmado = false;
+  d.explicacion = null;
+  const mensaje = d.tipo === "mensaje";
+  $("p6-tipo").textContent = d.titulo;
+  fila("importe", mensaje ? "Te pide" : "Cuánto es", d.importe == null ? null : euros(d.importe));
+  fila("fecha", d.accion === "contestar" ? "Hay que contestar antes del" : "Hay que pagar antes del",
+       d.fecha_limite ? fechaLarga(d.fecha_limite) : null);
+  fila("envia", mensaje ? "Te escribe" : "La envía",
+       [d.remitente, mensaje ? d.telefono : null].filter(Boolean).join(" · ") || null);
+  $("p6-picto").dataset.icono = d.pictograma || "documento";
+
+  // Posible engaño: se avisa ya aquí, con las señales del backend. No se bloquea nada.
+  const senales = d.senales?.length ? d.senales : [d.motivo_sospecha].filter(Boolean);
+  $("p6-aviso").hidden = !d.sospechoso;
+  $("p6-senales").innerHTML = senales.map(t => `<p>${esc(sinPunto(t))}</p>`).join("");
+  pintarIconos(document.querySelector('[data-pantalla="6"]'));
+  const paraNoa = `[Willo] Javi ha hecho una foto. Willo ha leído esto: ${d.texto_lectura_facil} ` +
+    "Díselo a Javi con estas mismas palabras y pregúntale si es correcto. Cuando conteste, usa responder_documento.";
+  noaDice(paraNoa).then(ok => { if (!ok) decir(d.texto_lectura_facil); });
+};
+
+$("p6-si").onclick = () => { estado.documento.confirmado = true; location.hash = "#7"; };
+// "No, está mal": se descarta lo leído y se vuelve a hacer la foto.
+$("p6-no").onclick = () => { estado.documento = null; location.hash = "#5"; };
+
+// ---------- 7 · Noa explica el documento ----------
+// Las cuentas las hace el backend (POST /documentos/confirmar). No paga nada.
+// Solo apunta un gasto si es un ticket pagado en efectivo (el banco no lo sabe).
+const conceptoDocumento = d => d.titulo.charAt(0).toLowerCase() + d.titulo.slice(1);
+const frasesDe = t => t.split(/(?<=[.?!])\s+/).filter(Boolean);
+
+// ¿Javi ya terminó con el documento? (lo usa la esquina secreta de la pantalla 1)
+async function documentoHecho() {
+  if (estado.documentoHecho) return true;
+  return (await api("decisiones")).some(d => d.decision === "hablarlo" && d.palabras_persona === "Hablar con Ana");
+}
+
+AL_ENTRAR["7"] = async () => {
+  const d = estado.documento;
+  if (!d?.confirmado) { location.hash = "#6"; return; }   // sin confirmar, no se usan los datos
+
+  $("p7-tipo").textContent = d.titulo;
+  $("p7-importe").textContent = d.importe == null ? "" : euros(d.importe);
+  $("p7-picto").dataset.icono = d.sospechoso ? "aviso" : (d.pictograma || "documento");
+  pintarIconos(document.querySelector('[data-pantalla="7"]'));
+  $("p7-ana").disabled = false;
+  $("p7-ana").textContent = `Hablar con ${confianza}`;
+
+  // Una sola llamada por documento, aunque Javi vuelva a esta pantalla.
+  d.explicacion ??= await post("documentos/confirmar", {
+    tipo: d.tipo, titulo: d.titulo, remitente: d.remitente, importe: d.importe,
+    fecha_limite: d.fecha_limite, sospechoso: d.sospechoso,
+    texto_mensaje: d.texto_mensaje, telefono: d.telefono,
+  });
+  const r = d.explicacion;
+
+  // La pregunta "¿Quieres hablarlo con Ana?" ya es el título de abajo: no se repite.
+  const frases = frasesDe(r.texto_lectura_facil).filter(f => !/^¿Quieres hablarlo con/.test(f));
+  $("p7-frases").innerHTML = frases.map(f => `<p>${esc(f)}</p>`).join("");   // con su puntuación
+
+  // Barras "antes / después" solo si las cuentas cambian algo.
+  const hayCuentas = r.quedan_antes != null && r.quedan_despues != null && r.quedan_antes !== r.quedan_despues;
+  $("p7-comparar").hidden = !hayCuentas;
+  if (hayCuentas) {
+    const h = (await api("presupuesto")).huchas.find(x => x.id === "mis_cosas");
+    const total = h?.limite_mensual || r.quedan_antes;
+    $("p7-ahora-texto").textContent = `${r.apuntado ? "Antes" : "Ahora"}: ${euros(r.quedan_antes)}`;
+    $("p7-despues-texto").textContent = `${r.apuntado ? "Ahora" : "Si pagas"}: ${euros(Math.max(r.quedan_despues, 0))}`;
+    $("p7-ahora-barra").style.width = pct(r.quedan_antes, total);
+    $("p7-despues-barra").style.width = pct(r.quedan_despues, total);
+  }
+
+  const paraNoa = `[Willo] Javi ha dicho que es correcto. Willo ha hecho las cuentas: ${r.texto_lectura_facil} ` +
+    `Díselo a Javi con estas mismas palabras. Después contesta a lo que pregunte. Si dice que quiere hablarlo con ${confianza}, dile que pulse el botón "Hablar con ${confianza}".`;
+  noaDice(paraNoa).then(ok => { if (!ok) decir(r.texto_lectura_facil); });
+};
+
+// "Hablar con Ana": Javi decide pedir apoyo. No se paga nada.
+// Si es un mensaje sospechoso, se usa el aviso de estafa (el mismo de la pantalla 8):
+// a Ana le sale la caja de "Posible estafa". Si no, se apunta su decisión "hablarlo".
+$("p7-ana").onclick = async () => {
+  const d = estado.documento;
+  const r = d.explicacion || {};
+  $("p7-ana").disabled = true;
+  try {
+    if (d.tipo === "mensaje" && d.sospechoso) {
+      const envio = {destinatario: d.remitente || "", importe: d.importe || 0.01,
+                     contexto: d.texto_mensaje || "", telefono: d.telefono};
+      await (r.aviso_id ? post(`avisos/${r.aviso_id}/pedir_hablar`) : post("avisos/pedir_hablar", envio));
+    }
+    await post("decisiones", {
+      concepto: d.tipo === "mensaje" && d.sospechoso
+        ? `enviar ${euros(d.importe || 0)} a ${d.remitente || "esa persona"} por mensaje`
+        : conceptoDocumento(d),
+      importe: d.importe || 0, decision: "hablarlo",
+      palabras_persona: "Hablar con Ana", pidio_apoyo: true, compartir: true,
+    });
+    estado.documentoHecho = true;
+    $("p7-ana").textContent = `${confianza} ya lo sabe`;
+    setTimeout(() => { location.hash = "#1"; }, 1500);
+  } catch {
+    $("p7-ana").textContent = `No he podido avisar a ${confianza}`;
+  }
+};
+$("p7-ahora-no").onclick = () => { estado.documentoHecho = true; };
+
+// ---------- 8 · Pausa para pensar ----------
+// Javi intenta mandar un Bizum. La pausa la activan REGLAS FIJAS del backend (evaluar_riesgo:
+// persona nueva, prisa, cantidad alta…), no la IA. Willo nunca bloquea: Javi siempre puede
+// "Enviar igualmente". Los botones los pulsa Javi; Willo no envía dinero por él.
+//
+// Intento de Bizum de la demo (en la app real llegaría del banco al ir a enviar).
+const BIZUM = {
+  destinatario: "Carlos",
+  importe: 300,
+  contexto: "Carlos, un amigo nuevo de Instagram, me pide 300 euros urgente",
+};
+const conceptoBizum = b => `enviar ${euros(b.importe)} a ${b.destinatario} por Bizum`;
+
+// Frases cortas para cada regla del backend (orden del diseño). Las que no están aquí
+// se enseñan con la explicación que da el backend.
+const RAZONES = {
+  destinatario_nuevo: b => `${b.destinatario} es una persona nueva.`,
+  relacion_nueva: b => `${b.destinatario} es una persona nueva.`,
+  urgencia: () => "Te pide prisa.",
+  importe_alto: b => `${euros(b.importe)} es mucho para ti este mes.`,
+};
+const ORDEN = ["destinatario_nuevo", "relacion_nueva", "urgencia", "importe_alto"];
+
+// Si Javi se lo ha contado a Noa, el Bizum es el suyo (estado.bizum); si no, el de la demo.
+const bizumActual = () => estado.bizum ?? BIZUM;
+
+AL_ENTRAR["8"] = async () => {
+  const b = bizumActual();
+  $("p8-enviar").textContent = `Enviar ${euros(b.importe)}`;
+  $("p8-a-quien").textContent = `a ${b.destinatario}, por Bizum`;
+  ["p8-ana", "p8-no-enviar", "p8-enviar-igual"].forEach(id => $(id).disabled = false);
+  $("p8-ana").textContent = `Avisar a ${confianza}`;
+
+  // Solo se evalúa una vez por intento. Con riesgo alto, el backend crea UN aviso (aviso_id).
+  estado.riesgo ??= await post("evaluar_riesgo", b);
+  $("p8-titulo").textContent = estado.riesgo.nivel_riesgo === "alto" ? "Posible estafa" : "Pausa para pensar";
+  const senales = [...estado.riesgo.senales].sort((x, y) =>
+    (ORDEN.indexOf(x.id) + 1 || 99) - (ORDEN.indexOf(y.id) + 1 || 99));
+  const razones = [...new Set(senales.map(s => RAZONES[s.id]?.(b) ?? s.explicacion))];
+  estado.razones = razones;
+  $("p8-razones").innerHTML = razones.map((r, i) => `<p>${i + 1}. ${esc(sinPunto(r))}</p>`).join("");
+  pintarIconos(document.querySelector('[data-pantalla="8"]'));
+
+  if (!conv) decir([$("p8-titulo").textContent + ".", "Espera un momento.", ...razones,
+                    "Esto pasa a veces en las estafas.", `¿Quieres hablar con ${confianza} antes?`].join(" "));
+};
+
+// Lo que decide Javi se apunta en el aviso (resultado) y en sus decisiones. Sin juzgar.
+async function decidirBizum(decision, extra, enviado) {
+  ["p8-ana", "p8-no-enviar", "p8-enviar-igual"].forEach(id => $(id).disabled = true);
+  callar();
+  const avisoId = estado.riesgo?.aviso_id ?? estado.avisoBizum;
+  const b = bizumActual();
+  try {
+    // Primero el dinero (puede no permitirse); después el resultado del aviso.
+    await post("decisiones", {
+      concepto: conceptoBizum(b), importe: b.importe, decision, ...extra,
+      pagado: Boolean(enviado),   // si lo ha enviado, el dinero ya ha salido
+    });
+  } catch (e) {
+    // Sin saldo o cantidad imposible: no se envía. El aviso no se marca como enviado.
+    ["p8-ana", "p8-no-enviar", "p8-enviar-igual"].forEach(id => $(id).disabled = false);
+    throw e;
+  }
+  if (avisoId) await post(`avisos/${avisoId}/resultado`, {enviado});
+  estado.riesgo = null;
+  estado.bizum = null;
+  estado.avisoBizum = null;
+}
+
+// Javi pide hablar con Ana y no envía el dinero.
+// Con riesgo alto ya hay aviso: se cambia a "javi_pide_hablar". Con riesgo medio no lo hay:
+// se crea ahora (a Ana no le llega nada hasta que Javi lo pide).
+$("p8-ana").onclick = async () => {
+  $("p8-ana").disabled = true;
+  try {
+    const id = estado.riesgo?.aviso_id;
+    const r = await (id ? post(`avisos/${id}/pedir_hablar`) : post("avisos/pedir_hablar", bizumActual()));
+    estado.avisoBizum = r.id;
+    await decidirBizum("hablarlo", {palabras_persona: "Avisar a Ana", pidio_apoyo: true, compartir: true}, false);
+    $("p8-ana").textContent = `${confianza} ya lo sabe`;
+    setTimeout(() => { location.hash = "#1"; }, 1500);
+  } catch {
+    $("p8-ana").disabled = false;
+    $("p8-ana").textContent = `No he podido avisar a ${confianza}`;
+  }
+};
+// Javi decide no enviarlo.
+$("p8-no-enviar").onclick = async () => {
+  await decidirBizum("esperar", {palabras_persona: "No enviar", compartir: false}, false);
+  location.hash = "#1";
+};
+// Willo nunca bloquea: si Javi quiere, lo envía. Se apunta como gasto suyo.
+$("p8-enviar-igual").onclick = async () => {
+  try {
+    await decidirBizum("comprar", {palabras_persona: "Enviar igualmente", compartir: true}, true);
+    location.hash = "#1";
+  } catch (e) { popup(e.message); }
+};
+
+// ---------- 12 · Mis compras ----------
+// Decidir comprar algo no baja el dinero: se apunta en "Quiero comprar". El dinero baja cuando
+// Javi lo paga. Si pasan los días y no lo paga, sale solo de la lista (lo hace el backend).
+// Willo no paga nada: los botones solo apuntan lo que Javi ha hecho.
+const cuantosDias = n => n <= 0 ? "Se quita hoy" : n === 1 ? "Se quita mañana" : `Se quita en ${n} días`;
+const diaCorto = iso => new Date(iso + "T12:00").toLocaleDateString("es-ES", {day: "numeric", month: "long"});
+
+// ---------- 15 · Mi persona de confianza ----------
+// La elige Javi tocando su icono. A ella le llegan los avisos (estafas, pagos que no se pueden), y su
+// nombre sale en los botones "Avisar a…" y "Hablar con…". El backend decide los permisos.
+let confianza = "Ana";      // sus nombres para los textos: "Ana" o "Ana y Marta"
+let confianzas = ["Ana"];   // la lista
+const esDeConfianza = m => m.permisos?.includes("recibir_avisos_estafa");
+async function cargarConfianza() {
+  const circulo = await api("circulo").catch(() => []);
+  confianzas = circulo.filter(esDeConfianza).map(m => m.nombre);
+  confianza = confianzas.join(" y ") || "tu persona de apoyo";
+  $("p7-pregunta").textContent = `¿Quieres hablarlo con ${confianza}?`;
+  $("p7-ana").textContent = `Hablar con ${confianza}`;
+  $("p8-pregunta").textContent = `¿Quieres hablar con ${confianza} antes?`;
+  $("p8-ana").textContent = `Avisar a ${confianza}`;
+  return circulo;
+}
+
+AL_ENTRAR["15"] = async () => {
+  const circulo = await cargarConfianza();
+  const elegidas = circulo.filter(esDeConfianza);
+  // Una burbuja por persona. Se ven 3 como mucho; las demás, en la ventana de "Ver más".
+  const VISIBLES = 3;
+  const burbuja = m => `
+    <div class="tarjeta fila">
+      <span class="picto" data-icono="persona"></span>
+      <div><p class="nombre">${esc(m.nombre)}</p>
+        ${m.relacion ? `<p class="suave" style="margin-top:4px">${esc(mayuscula(m.relacion))}</p>` : ""}</div>
+      <button class="boton secundario editar" type="button" data-editar="${esc(m.id)}"
+              aria-label="Editar a ${esc(m.nombre)}">Editar</button>
+    </div>`;
+  $("p15-ahora").innerHTML = elegidas.length ? elegidas.slice(0, VISIBLES).map(burbuja).join("")
+    : '<div class="tarjeta"><p class="nombre">Todavía no has elegido a nadie</p></div>';
+  const resto = elegidas.slice(VISIBLES);
+  $("p15-ver-mas").hidden = !resto.length;
+  $("p15-ver-mas").textContent = `Ver más (${resto.length})`;
+  $("p15-todas-lista").innerHTML = elegidas.map(burbuja).join("");   // en la ventana, todas
+  $("p15-ver-mas").onclick = () => $("p15-todas").showModal();
+  // Editar: abre la ventana con sus datos. Guardar los cambia sin tocar sus permisos.
+  let editando = null;
+  const abrirEditar = id => {
+    const m = circulo.find(x => x.id === id);
+    if (!m) return;
+    editando = m;
+    $("p15-e-nombre").value = m.nombre;
+    $("p15-e-relacion").value = m.relacion || "";
+    $("p15-e-telefono").value = m.telefono || "";
+    $("p15-e-mensaje").hidden = true;
+    if ($("p15-todas").open) $("p15-todas").close();
+    $("p15-editar").showModal();
+  };
+  for (const caja of [$("p15-ahora"), $("p15-todas-lista")])
+    caja.onclick = e => { const b = e.target.closest("[data-editar]"); if (b) abrirEditar(b.dataset.editar); };
+  $("p15-e-cancelar").onclick = () => $("p15-editar").close();
+  $("p15-editar-form").onsubmit = async e => {
+    e.preventDefault();
+    const nombre = $("p15-e-nombre").value.trim();
+    const aviso = t => { $("p15-e-mensaje").textContent = t; $("p15-e-mensaje").hidden = false; };
+    if (!nombre) return aviso("Escribe cómo se llama.");
+    if (circulo.some(x => x.id !== editando.id && x.nombre.toLowerCase() === nombre.toLowerCase()))
+      return aviso(`Ya tienes a ${nombre}.`);
+    try {
+      const r = await api(`confianza/${encodeURIComponent(editando.id)}`, {method: "PATCH",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({nombre, relacion: $("p15-e-relacion").value.trim(), telefono: $("p15-e-telefono").value.trim()})});
+      $("p15-editar").close();
+      $("p15-mensaje").textContent = r.texto_lectura_facil;
+      $("p15-mensaje").hidden = false;
+      await AL_ENTRAR["15"]();
+    } catch (e2) { aviso(e2.message); }
+  };
+  // Desplegable: se abre y se cierra con un toque. Sigue como estaba al marcar o quitar a alguien.
+  $("p15-circulo-boton").onclick = () => {
+    const abrir = $("p15-circulo-caja").hidden;
+    $("p15-circulo-caja").hidden = !abrir;
+    $("p15-circulo-boton").setAttribute("aria-expanded", String(abrir));
+  };
+  pintarIconos($("p15-ahora"));
+  pintarIconos($("p15-todas-lista"));
+  // Su círculo: cada persona se marca o se desmarca con un toque. Puede haber varias.
+  $("p15-circulo").innerHTML = circulo.map(x => `
+    <button class="boton secundario" type="button" data-id="${esc(x.id)}" aria-pressed="${esDeConfianza(x)}">
+      ${esDeConfianza(x) ? "✓ " : ""}${esc(x.nombre)}${x.relacion ? ` (${esc(x.relacion)})` : ""}</button>`).join("");
+  const listo = async r => {
+    $("p15-mensaje").textContent = r.texto_lectura_facil;
+    $("p15-mensaje").hidden = false;
+    await AL_ENTRAR["15"]();
+  };
+  $("p15-circulo").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    const marcadas = new Set(elegidas.map(m => m.id));
+    marcadas.has(b.dataset.id) ? marcadas.delete(b.dataset.id) : marcadas.add(b.dataset.id);
+    if (!marcadas.size) return popup("Elige al menos a una persona. Si no, nadie sabrá si te pasa algo.", "Aviso");
+    try { await listo(await api("confianza", {method: "PUT", headers: {"Content-Type": "application/json"},
+                                               body: JSON.stringify({ids: [...marcadas]})})); }
+    catch (e) { popup(e.message); }
+  });
+  $("p15-form").onsubmit = async e => {
+    e.preventDefault();
+    const nombre = $("p15-nueva").value.trim();
+    if (!nombre) { $("p15-mensaje").textContent = "Escribe cómo se llama."; $("p15-mensaje").hidden = false; return; }
+    try {
+      const r = await post("confianza", {nombre, telefono: $("p15-telefono").value.trim() || null});
+      $("p15-nueva").value = $("p15-telefono").value = "";
+      await listo(r);
+    } catch (e2) { popup(e2.message); }
+  };
+};
+
+AL_ENTRAR["14"] = () => {
+  const p = preferenciasVoz();
+  const pintar = () => {
+    document.querySelectorAll("[data-ritmo]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.ritmo === p.ritmo)));
+    $("p14-nota").textContent = "Vale para Noa en este móvil. Se aplica la próxima vez que hables con ella.";
+  };
+  document.querySelectorAll("[data-ritmo]").forEach(b => b.onclick = () => { p.ritmo = b.dataset.ritmo; guardarPreferenciasVoz(p); pintar(); });
+  $("p14-probar").onclick = () => decir("Hola. Soy Noa. Así suena mi voz a esta velocidad.");
+  pintar();
+};
+
+AL_ENTRAR["13"] = () => {
+  $("p13-nombre").value = $("p13-importe").value = "";
+  $("p13-error").hidden = true;
+  $("p13-form").onsubmit = async e => {
+    e.preventDefault();
+    const nombre = $("p13-nombre").value.trim(), importe = Number($("p13-importe").value.replace(",", "."));
+    const fallo = !nombre ? "Escribe para qué quieres ahorrar."
+      : !(importe > 0) ? "Escribe cuánto dinero quieres juntar." : "";
+    if (fallo) { $("p13-error").textContent = fallo; $("p13-error").hidden = false; return; }
+    try {
+      const ya = (await api("metas")).some(m => m.nombre.toLowerCase() === nombre.toLowerCase());
+      if (ya) { $("p13-error").textContent = "Ya tienes una hucha con ese nombre."; $("p13-error").hidden = false; return; }
+      await post("metas", {nombre, importe});
+      location.hash = "#1";
+    } catch {
+      $("p13-error").textContent = "No he podido crear la hucha. Prueba otra vez.";
+      $("p13-error").hidden = false;
+    }
+  };
+};
+
+AL_ENTRAR["12"] = async () => {
+  const c = await api("compras");
+  $("p12-nota-pendientes").textContent = c.pendientes.length
+    ? "Tu dinero no baja hasta que lo pagues"
+    : "Ahora no tienes nada apuntado";
+  $("p12-pendientes").innerHTML = c.pendientes.map(x => `
+    <div class="tarjeta">
+      <div class="fila" style="display:flex;align-items:center;gap:20px">
+        <span class="picto" data-icono="${dibujoDe(x.concepto)}"></span>
+        <div>
+          <p class="nombre">${esc(mayuscula(sinArticulo(x.concepto)))}</p>
+          <p class="suave" style="margin-top:4px">${euros(x.importe)} · ${cuantosDias(x.dias_restantes)}</p>
+        </div>
+      </div>
+      <div class="botones" style="margin-top:16px;gap:12px">
+        <button class="boton" data-pagar="${esc(x.id)}">Ya lo he pagado</button>
+        <button class="boton secundario" data-quitar="${esc(x.id)}">Ya no lo quiero</button>
+      </div>
+    </div>`).join("");
+  $("p12-pagadas").innerHTML = c.pagadas.length ? c.pagadas.map(x => `
+    <div class="tarjeta fila">
+      <span class="picto" data-icono="${dibujoDe(x.concepto)}"></span>
+      <div>
+        <p class="nombre">${esc(x.concepto)}</p>
+        <p class="suave" style="margin-top:4px">${euros(x.importe)} · ${diaCorto(x.fecha)}</p>
+      </div>
+    </div>`).join("") : '<p class="suave">Este mes no has pagado nada con el dinero de tus cosas</p>';
+  pintarIconos(document.querySelector('[data-pantalla="12"]'));
+  $("p12-pendientes").querySelectorAll("button").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      if (b.dataset.pagar) {
+        // Antes de apuntar el pago, Javi ve cómo queda su hucha (las cuentas, del backend) y lo confirma.
+        // Si no le llega, no se puede apuntar: la hucha no puede quedar en negativo (limites.py).
+        const x = c.pendientes.find(p => p.id === b.dataset.pagar);
+        const r = await post("evaluar_compra", {importe: x.importe, concepto: x.concepto, hucha: x.hucha});
+        if (!r.alcanza) {
+          await popup(`No te llega para ${x.concepto}. Te faltan ${euros(-r.quedan_despues)}. No se puede apuntar.`);
+        } else if (confirm(`¿Ya has pagado ${x.concepto}? Son ${euros(x.importe)}.\nTe quedan ${euros(r.quedan_despues)}.`)) {
+          const pagado = await post(`compras/${b.dataset.pagar}/pagada`, {});
+          if (pagado.avisados_limite?.length) await popup(pagado.texto_lectura_facil, "Aviso");   // pasa de 1.000 € hoy
+        }
+      }
+      else await api(`compras/${b.dataset.quitar}`, {method: "DELETE"});
+    } catch (e) { await popup(e.message); }   // la frase del backend (p. ej. ya no estaba en la lista)
+    AL_ENTRAR["12"]();
+  });
+};
+
+pintarIconos();
+// Demo: cada vez que se abre o recarga la página, las personas añadidas se borran y queda solo Ana.
+await post("confianza/reiniciar", {}).catch(() => {});
+mostrar();
+cargarConfianza();
+</script>
+<!-- Micro de Noa siempre a mano mientras hay conversación (en cualquier pantalla menos la 2, que tiene el grande) -->
+<button type="button" class="micro-flotante" id="micro-flotante" hidden aria-pressed="false">
+  <span data-icono="micro" aria-hidden="true"></span><span id="micro-flotante-texto">Micro</span>
+</button>
+</body>
+</html>

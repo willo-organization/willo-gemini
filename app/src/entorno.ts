@@ -1,0 +1,24 @@
+/** Variables y secretos del Worker (ver wrangler.jsonc y README). */
+export interface Entorno {
+  BANCOS: DurableObjectNamespace;
+  ASSETS: Fetcher;
+  /** Secreto: clave de la API de Gemini (Google AI Studio). Sin ella, la demo funciona sin voz ni IA. */
+  GEMINI_API_KEY?: string;
+  /** Modelo que razona, transcribe y lee fotos. Por defecto, el más barato: gemini-3.1-flash-lite. */
+  GEMINI_MODELO?: string;
+  /** Modelo de voz. Por defecto gemini-3.8-flash-lite-tts. */
+  GEMINI_MODELO_VOZ?: string;
+  /** Opcional: otro modelo solo para leer fotos (si el barato lee mal). */
+  GEMINI_MODELO_DOCUMENTOS?: string;
+  /** Opcional: otra dirección para la API de Gemini (proxy o Gemini simulado en pruebas). */
+  GEMINI_API_BASE?: string;
+  /** Fecha fija de la demo (AAAA-MM-DD). */
+  WILLO_HOY?: string;
+  /** Secreto: {"banco-x": "clave"} para los bancos que no son la demo. */
+  WILLO_CLAVES_BANCOS?: string;
+  /** Secreto: firma de los tokens de persona. */
+  WILLO_SECRETO_TOKENS?: string;
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_CHAT_ID_DEMO?: string;
+  [extra: string]: unknown;
+}

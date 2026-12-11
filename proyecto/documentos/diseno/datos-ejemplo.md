@@ -1,6 +1,6 @@
 # Willo · Datos de ejemplo para la demo
 
-Objetivo: que los números del backend (`backend/data/seed.json`) sean los mismos que salen en las pantallas y en el guion.
+Objetivo: que los números del backend (`app/data/seed.json`) sean los mismos que salen en las pantallas y en el guion.
 Todos los datos son inventados. Ninguna persona es real.
 
 Fecha de la demo dentro de la app: **domingo, 8 de noviembre de 2026**.
@@ -108,7 +108,7 @@ Para la demo hace falta que el backend tenga historial de los meses anteriores, 
 
 ## 6. Qué hay que cambiar en el código (lo hace quien lleve el backend)
 
-En `backend/data/seed.json`:
+En `app/data/seed.json`:
 1. Ingresos de Javi: una sola nómina de 980 € (quitar 780 + 290).
 2. Gastos recurrentes y movimientos de noviembre: los de las tablas de arriba.
 3. Huchas de gasto y metas: que "Mis cosas" sea 288 € y añadir las metas Viaje a Valencia y Móvil nuevo.

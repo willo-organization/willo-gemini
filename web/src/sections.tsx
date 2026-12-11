@@ -13,7 +13,7 @@ import {
 import ParticleText from "./components/ParticleText";
 import { Count, EASE, LEAD, Phone, Reveal, T_L, T_XL, Words } from "./components/ui";
 
-export const DEMO_URL = "https://willo-sfh4.onrender.com/demo/banco";
+export const DEMO_URL = "https://app.willo.es/demo/banco";
 const VERDE = "#3E5A34";
 const CREMA = "#F5F7F0";
 // La palabra va en los verdes de la marca; los acentos de color se quedan para las secciones.
@@ -417,9 +417,9 @@ export function Momentos() {
 /* Por dentro: quién hace qué. */
 export function Tecnologia() {
   const pasos = [
-    { k: "ElevenLabs", t: "Escucha y habla", d: "La voz de Noa, la conversación y el dictado con Scribe.", c: "bg-cielo text-noche" },
-    { k: "Nuestro backend, en FastAPI", t: "Hace las cuentas", d: null, c: "bg-verde text-crema" },
-    { k: "Claude", t: "Lo dice fácil", d: "Lee multas y facturas y lo escribe en lectura fácil.", c: "bg-fondo" },
+    { k: "Gemini", t: "Escucha y habla", d: "La voz de Noa, la conversación y el dictado.", c: "bg-cielo text-noche" },
+    { k: "Nuestro código, en Cloudflare", t: "Hace las cuentas", d: null, c: "bg-verde text-crema" },
+    { k: "Gemini", t: "Lo dice fácil", d: "Lee multas y facturas y lo escribe en lectura fácil.", c: "bg-fondo" },
     { k: "Javi", t: "Decide", d: "Willo nunca compra, nunca paga y nunca bloquea.", c: "bg-miel text-noche" },
   ];
   return (
@@ -726,7 +726,7 @@ export function Numeros() {
     { t: "Ingresos", d: "1.500 € de base + 13.816 usuarios × 2,40 €", v: "34.658 €" },
     { t: "IA para conversar", d: "3 conversaciones al día, a poco más de 1 céntimo", v: "− 15.117 €" },
     { t: "Mantenimiento", d: "30 horas al mes a 40 € la hora", v: "− 1.200 €" },
-    { t: "Alojamiento", d: "Vercel y Render", v: "− 24 €" },
+    { t: "Alojamiento", d: "Cloudflare", v: "− 24 €" },
   ];
   const tramos = [
     { w: 43.6, c: "bg-coral", l: "IA, 44 %" },
@@ -998,7 +998,7 @@ export function Cierre() {
           <p className={`${LEAD} text-crema`}>Escanea el código con el móvil o abre el enlace. Es la demo de verdad, sin instalar nada.</p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
             <DemoLink dark>Abrir la demo</DemoLink>
-            <span className="text-lg font-semibold text-salvia">willo-sfh4.onrender.com</span>
+            <span className="text-lg font-semibold text-salvia">app.willo.es</span>
           </div>
         </div>
         <motion.a
@@ -1013,7 +1013,7 @@ export function Cierre() {
           transition={{ type: "spring", stiffness: 90, damping: 14 }}
           className="mx-auto block rounded-[2.4rem] bg-crema p-8 sm:p-10"
         >
-          <img src="/qr-willo.svg" alt="Código QR que lleva a la demo de Willo: willo-sfh4.onrender.com" className="h-[min(60vw,300px)] w-[min(60vw,300px)]" />
+          <img src="/qr-willo.svg" alt="Código QR que lleva a la demo de Willo: app.willo.es" className="h-[min(60vw,300px)] w-[min(60vw,300px)]" />
         </motion.a>
       </Wrap>
       {/* El nombre vuelve a lo ancho, hecho de puntos. */}
