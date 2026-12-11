@@ -74,7 +74,7 @@
     <span class="microfono-dentro" data-icono="micro"></span>
   </button>
   <p class="centrado suave" id="p2-micro-texto">Noa te oye. Toca el micro para silenciarlo.</p>
-  <p class="nota-version" id="p2-version">Versión de prueba con voz de Gemini: unas 10 respuestas habladas por minuto entre todos. Si se pasa, Noa sigue con la voz del móvil.</p>
+  <p class="nota-version" id="p2-version">Versión de prueba con voz de Gemini: tiene un límite de respuestas habladas por minuto y por día entre todos. Si se pasa, Noa sigue con la voz del móvil.</p>
 
   <div class="tarjeta" style="padding:24px 20px">
     <p class="etiqueta">Noa ha oído:</p>
@@ -758,7 +758,7 @@ AL_ENTRAR["2"] = async () => {
           AL_ENTRAR["3"]();
         }
       },
-      // La voz de Gemini no ha llegado (límite por minuto): se avisa en pantalla durante un minuto.
+      // La voz de Gemini no ha llegado (límite por minuto o por día): se avisa en pantalla un minuto; si sigue, se vuelve a avisar.
       onSinVoz: () => {
         $("p2-limite").hidden = false;
         clearTimeout(estado.avisoLimite);
@@ -1611,7 +1611,7 @@ mostrar();
 cargarConfianza();
 </script>
 <!-- Micro de Noa siempre a mano mientras hay conversación (en cualquier pantalla menos la 2, que tiene el grande) -->
-<p class="nota-version aviso-limite flotante" id="p2-limite" role="status" hidden>Límite de voz de Gemini alcanzado: ahora Noa habla con la voz del móvil. En un minuto vuelve su voz.</p>
+<p class="nota-version aviso-limite flotante" id="p2-limite" role="status" hidden>Se ha llegado al límite de voz de Gemini. Mientras tanto, Noa habla con la voz del móvil.</p>
 <button type="button" class="micro-flotante" id="micro-flotante" hidden aria-pressed="false">
   <span data-icono="micro" aria-hidden="true"></span><span id="micro-flotante-texto">Micro</span>
 </button>
